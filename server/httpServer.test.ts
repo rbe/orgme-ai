@@ -1,5 +1,5 @@
 // id: ADR-2026-12-26-dst
-import type https from "node:https";
+import https from "node:https";
 import type { AddressInfo } from "node:net";
 import { AI_APPS, type AiApp } from "@rbe/orgme-contract";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -275,6 +275,32 @@ describe("a chat answer", () => {
     expect(answer.json()).toMatchObject({ code: "not-found" });
   });
 
+  it("gives a tool call without arguments an empty object in the stream", async () => {
+    const { asApp } = await serve({
+      cloud: { ...CLOUD, provider: "anthropic" },
+      cloudFor: ["orgme"],
+    });
+    provider.reply(
+      events(
+        { type: "content_block_start", content_block: { type: "tool_use", id: "x", name: "now" } },
+        { type: "content_block_delta", delta: { type: "input_json_delta", partial_json: "" } },
+        { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: {} },
+      ),
+    );
+    const body = { ...HELLO, stream: true };
+    const { text } = await asApp("orgme", chat, { body, headers: OWNER });
+    expect(text).toContain('"function":{"arguments":"{}"}');
+  });
+
+  it("does not go to a stored local name that is not this machine", async () => {
+    const baseUrl = "http://host.containers.internal:11434";
+    const { asApp } = await serve({ local: { ...LOCAL, baseUrl } });
+    expect((await asApp("orgme", chat, { body: HELLO })).json()).toMatchObject({
+      code: "unreachable",
+    });
+    expect(addresses).toEqual([]);
+  });
+
   it("says in the stream when the provider stops without an end", async () => {
     const { asApp } = await serve({ local: LOCAL });
     provider.reply(lines({ message: { content: "H" } }));
@@ -290,6 +316,38 @@ describe("the log and the other paths", () => {
     provider.reply(json({ error: "private detail" }, 401));
     await asApp("reelbox", chat, { body: HELLO, headers: OWNER });
     expect(log).toEqual(["reelbox /v1/chat/completions: 502 rejected-key"]);
+  });
+
+  it("has one line for an unexpected failure, with its place and without its message", async () => {
+    const { asApp } = await serve({ local: { ...LOCAL, baseUrl: "private text" } });
+    expect((await asApp("reelbox", "/status")).status).toBe(500);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatch(/^reelbox \/status: 500 TypeError at /);
+    expect(log[0]).not.toContain("private text");
+  });
+
+  it("takes an app that stops an answer for no failure, and stops the provider", async () => {
+    const { base } = await serve({ local: LOCAL });
+    const stopped = new Promise<void>((resolve) =>
+      provider.reply((_req, res) => {
+        res.once("close", resolve);
+        res.writeHead(200).write(`${JSON.stringify({ message: { content: "H" } })}\n`);
+      }),
+    );
+    const headers = {
+      authorization: `Bearer ${TOKENS.get("reelbox")}`,
+      "content-type": "application/json",
+    };
+    const req = https.request(`${base}${chat}`, {
+      method: "POST",
+      headers,
+      rejectUnauthorized: false,
+    });
+    req.once("response", (res) => res.once("data", () => req.destroy()).on("error", () => {}));
+    req.end(JSON.stringify({ ...HELLO, stream: true }));
+    await stopped;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(log).toEqual([]);
   });
 
   it("answers the health route in the shape of the contract", async () => {

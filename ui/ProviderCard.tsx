@@ -114,7 +114,7 @@ function TestButton({
     <div>
       <Btn
         variant="secondary"
-        disabled={blocked || test.now.state === "running"}
+        disabled={blocked}
         onClick={() => void test.run(() => sendTestQuestion(apiBase, place))}
       >
         {place === "cloud" ? t("testTo", { host }) : t("test")}
@@ -144,13 +144,20 @@ export function ProviderCard({
   t: Translate;
 }) {
   const [form, setForm] = useState(() => formOf(stored));
+  // A test result belongs to what was stored then, so each save drops it.
+  const [saves, setSaves] = useState(0);
   const saving = useAction<void>();
   const providerId = useId();
   const change = (part: Partial<FormState>) => {
     saving.reset();
     setForm((now) => ({ ...now, ...part }));
   };
-  const store = async () => setForm(formOf(await save(draftOfForm(form))));
+  const store = async () => {
+    const saved = formOf(await save(draftOfForm(form)));
+    // What the owner typed during the save stays.
+    setForm((now) => (now === form ? saved : now));
+    setSaves((count) => count + 1);
+  };
   const draft = draftOfForm(form);
   const changed = hasChanges(form, stored);
   const fields = { form, change, t };
@@ -203,15 +210,19 @@ export function ProviderCard({
           </>
         )}
         <div>
-          <Btn type="submit" disabled={!changed || saving.now.state === "running"}>
-            {t("save")}
-          </Btn>
-          <ActionResult now={saving.now} running={t("saving")} done={() => t("saved")} t={t} />
+          <Btn type="submit">{t("save")}</Btn>
+          <ActionResult
+            now={saving.now}
+            running={t("saving")}
+            done={() => t("saved")}
+            t={t}
+            host={hostOf(form.baseUrl)}
+          />
         </div>
       </form>
       {stored && (
         <TestButton
-          key={JSON.stringify(stored)}
+          key={saves}
           apiBase={apiBase}
           place={place}
           stored={stored}

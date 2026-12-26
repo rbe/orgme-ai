@@ -79,15 +79,21 @@ export async function* answerChunks(
   const count = new TokenCount();
   let reason: FinishReason | undefined;
   let first = true;
+  // An app parses the arguments as JSON, so a call without any gets an empty object.
+  const withoutArguments = new Set<number>();
   for await (const event of events) {
     if (event.type === "usage") count.add(event);
     if (event.type === "end") reason = event.reason;
+    if (event.type === "tool-start") withoutArguments.add(event.index);
+    if (event.type === "tool-arguments") withoutArguments.delete(event.index);
     const delta = deltaOf(event);
     if (!delta) continue;
     yield chunk(first ? { role: "assistant", ...delta } : delta, null);
     first = false;
   }
   if (!reason) throw aiError("provider-error");
+  for (const index of withoutArguments)
+    yield chunk({ tool_calls: [{ index, function: { arguments: "{}" } }] }, null);
   yield chunk({}, reason);
   if (includeUsage) yield { ...head, choices: [], usage: count.usage() };
 }

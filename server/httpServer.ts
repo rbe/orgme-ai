@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import http from "node:http";
 import https from "node:https";
 import {
@@ -117,7 +118,7 @@ function settingsRoute(answer: (exchange: Exchange) => Promise<unknown> | unknow
 const settingsBody = ({ req }: Exchange) => readBody(req, MAX_SETTINGS_BYTES);
 
 async function streamAnswer(
-  { res, parts, caller }: Exchange,
+  { res, parts, caller, signal }: Exchange,
   answer: AppAnswer,
   usage: boolean,
 ): Promise<void> {
@@ -128,12 +129,11 @@ async function streamAnswer(
   const write = (body: unknown) => res.write(`data: ${JSON.stringify(body)}\n\n`);
   try {
     if (!first.done) write(first.value);
-    for await (const chunk of chunks)
-      if (!write(chunk))
-        await new Promise((resolve) => res.once("drain", resolve).once("close", resolve));
+    for await (const chunk of chunks) if (!write(chunk)) await once(res, "drain", { signal });
     res.end("data: [DONE]\n\n");
   } catch (error) {
-    if (!(error instanceof RequestError)) throw error;
+    // The app went away, which is no failure of the provider.
+    if (signal.aborted || !(error instanceof RequestError)) throw error;
     logFailure(parts, caller, answer.provider, error);
     write({ error: { message: error.message, code: error.code } });
     res.end();
@@ -208,7 +208,8 @@ async function dispatch(exchange: Exchange, pathname: string): Promise<void> {
 
 /** One line for a failure. It holds no text of the request and none of the provider. */
 function logFailure(parts: ServerParts, caller: string, where: string, error: RequestError): void {
-  parts.log(`${caller} ${where}: ${error.status}${error.code ? ` ${error.code}` : ""}`);
+  const { status, code, cause } = error;
+  parts.log(`${caller} ${where}: ${[status, code, cause].filter(Boolean).join(" ")}`);
 }
 
 function sendFailure(res: http.ServerResponse, error: RequestError): void {
@@ -222,12 +223,13 @@ function sendFailure(res: http.ServerResponse, error: RequestError): void {
   sendJson(res, error.status, errorBody(error));
 }
 
-function knownError(error: unknown, parts: ServerParts): RequestError {
+function knownError(error: unknown): RequestError {
   if (error instanceof RequestError) return error;
-  // The message can name a path or a value, so only its kind goes to the log.
-  const kind = error instanceof Error ? error.name : typeof error;
-  parts.log(`internal error: ${(error as NodeJS.ErrnoException)?.code ?? kind}`);
-  return new RequestError(500, "The AI service has an internal error. Its log names the kind.");
+  // The message can hold a value, so only the kind and the place in the code go to the log.
+  const { name, stack } = error instanceof Error ? error : new Error("no error object");
+  const place = stack?.split("\n").find((line) => /^\s+at /.test(line)) ?? "";
+  const text = "The AI service has an internal error. Its log names the kind.";
+  return new RequestError(500, text, undefined, `${name} ${place.trim()}`.trim());
 }
 
 async function handle(
@@ -245,7 +247,7 @@ async function handle(
     await dispatch({ req, res, parts, caller, signal: gone.signal }, pathname);
   } catch (error) {
     if (gone.signal.aborted) return;
-    const known = knownError(error, parts);
+    const known = knownError(error);
     const where = Object.hasOwn(ROUTES, pathname) ? pathname : "page";
     logFailure(parts, caller, where, known);
     sendFailure(res, known);

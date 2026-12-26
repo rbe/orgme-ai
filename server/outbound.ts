@@ -2,7 +2,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import type { AiErrorCode } from "@rbe/orgme-contract";
-import { aiError } from "./requestError.ts";
+import { aiError, RequestError } from "./requestError.ts";
 import { connectHost, type ContainerFacts } from "./thisMachine.ts";
 
 // The one place that sends a request to a provider. It uses no proxy of the
@@ -11,6 +11,9 @@ import { connectHost, type ContainerFacts } from "./thisMachine.ts";
 // can need minutes for its first word.
 
 const CONNECT_LIMIT_MS = 10_000;
+
+// Own agents, because the global ones of Node can take a proxy from the environment.
+const AGENTS = { "http:": new http.Agent(), "https:": new https.Agent() };
 
 export interface OutboundRequest {
   method: "GET" | "POST";
@@ -32,6 +35,7 @@ function codeOfStatus(status: number): AiErrorCode {
 function requestOptions(request: OutboundRequest, url: URL, facts: ContainerFacts) {
   return {
     method: request.method,
+    agent: AGENTS[url.protocol as keyof typeof AGENTS],
     host: connectHost(url, facts),
     port: url.port || undefined,
     path: `${url.pathname}${url.search}`,
@@ -45,7 +49,7 @@ function requestOptions(request: OutboundRequest, url: URL, facts: ContainerFact
 
 function limitConnect(outgoing: http.ClientRequest): void {
   const timer = setTimeout(
-    () => outgoing.destroy(new Error("no connection in time")),
+    () => outgoing.destroy(Object.assign(new Error("no connection"), { code: "ETIMEDOUT" })),
     CONNECT_LIMIT_MS,
   );
   const connected = () => clearTimeout(timer);
@@ -70,7 +74,9 @@ export function providerSender(facts: ContainerFacts): SendToProvider {
         });
       const outgoing = (url.protocol === "https:" ? https : http).request(options);
       limitConnect(outgoing);
-      outgoing.once("error", () => reject(aiError("unreachable")));
+      outgoing.once("error", (error: NodeJS.ErrnoException) =>
+        reject(aiError("unreachable", error.code)),
+      );
       outgoing.once("response", (answer) => {
         if (answer.statusCode === 200) {
           resolve(answer);
@@ -83,12 +89,22 @@ export function providerSender(facts: ContainerFacts): SendToProvider {
     });
 }
 
+// No answer of a model comes near this size. It stops a server that never ends.
+const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
+const MAX_LINE_LENGTH = 4 * 1024 * 1024;
+
 /** The parts of an answer. A connection that breaks is an error of the provider's side. */
 async function* receivedParts(answer: http.IncomingMessage): AsyncGenerator<Buffer> {
+  let size = 0;
   try {
-    yield* answer as AsyncIterable<Buffer>;
-  } catch {
-    throw aiError("unreachable");
+    for await (const part of answer as AsyncIterable<Buffer>) {
+      size += part.length;
+      if (size > MAX_ANSWER_BYTES) throw aiError("provider-error", "answer too large");
+      yield part;
+    }
+  } catch (error) {
+    if (error instanceof RequestError) throw error;
+    throw aiError("unreachable", (error as NodeJS.ErrnoException).code);
   }
 }
 
@@ -117,6 +133,7 @@ export async function* readLines(answer: http.IncomingMessage): AsyncGenerator<s
   for await (const part of receivedParts(answer)) {
     const lines = (rest + decoder.decode(part, { stream: true })).split("\n");
     rest = lines.pop() ?? "";
+    if (rest.length > MAX_LINE_LENGTH) throw aiError("provider-error", "line too long");
     for (const line of lines) yield line.replace(/\r$/, "");
   }
   if (rest) yield rest;

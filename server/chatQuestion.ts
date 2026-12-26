@@ -107,6 +107,16 @@ function parseFormat(value: unknown): AnswerFormat {
   return { type: "schema", name: textOf(name) || "answer", schema };
 }
 
+/** A field that may be missing or null, and that is refused with a value of another type. */
+function optional<T>(body: JsonObject, name: string, read: (value: unknown) => T | undefined) {
+  const value = body[name];
+  if (value === undefined || value === null) return undefined;
+  return read(value) ?? refuse(`${name} has a value of the wrong type.`);
+}
+
+const asList = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : undefined);
+const asBoolean = (value: unknown) => (typeof value === "boolean" ? value : undefined);
+
 function parseStop(value: unknown): string[] {
   return (Array.isArray(value) ? value : [value]).map(textOf).filter(Boolean);
 }
@@ -114,16 +124,17 @@ function parseStop(value: unknown): string[] {
 function parseQuestion(body: JsonObject): ChatQuestion {
   return {
     messages: parseMessages(body.messages),
-    tools: listOf(body.tools).map(parseTool),
+    tools: (optional(body, "tools", asList) ?? []).map(parseTool),
     toolChoice: parseToolChoice(body.tool_choice),
     format: parseFormat(body.response_format),
     stop: parseStop(body.stop),
-    maxTokens: numberOf(body.max_completion_tokens) ?? numberOf(body.max_tokens),
-    temperature: numberOf(body.temperature),
-    topP: numberOf(body.top_p),
-    seed: numberOf(body.seed),
-    think: typeof body.think === "boolean" ? body.think : undefined,
-    contextSize: numberOf(body.num_ctx),
+    maxTokens:
+      optional(body, "max_completion_tokens", numberOf) ?? optional(body, "max_tokens", numberOf),
+    temperature: optional(body, "temperature", numberOf),
+    topP: optional(body, "top_p", numberOf),
+    seed: optional(body, "seed", numberOf),
+    think: optional(body, "think", asBoolean),
+    contextSize: optional(body, "num_ctx", numberOf),
   };
 }
 
@@ -131,7 +142,7 @@ export function parseChatRequest(body: unknown): ChatRequest {
   if (!isObject(body)) refuse("The body is not an object.");
   return {
     question: parseQuestion(body),
-    stream: body.stream === true,
+    stream: optional(body, "stream", asBoolean) ?? false,
     includeUsage: objectOf(body.stream_options).include_usage === true,
   };
 }

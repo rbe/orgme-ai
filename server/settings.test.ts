@@ -41,10 +41,18 @@ describe("the settings file", () => {
     expect(fs.readdirSync(folder)).toEqual(["settings.json"]);
   });
 
-  it("does not take a broken file for empty settings", () => {
+  it("does not take a broken file for empty settings, and does not quote it", () => {
     const folder = tempFolder();
-    fs.writeFileSync(path.join(folder, "settings.json"), "{");
-    expect(() => readSettings(folder)).toThrow(SyntaxError);
+    fs.writeFileSync(path.join(folder, "settings.json"), '{"apiKey": key-1"}');
+    expect(() => readSettings(folder)).toThrow(
+      /^settings.json is not valid JSON. Correct the file or delete it.$/,
+    );
+  });
+
+  it("says when it cannot write the file", () => {
+    const file = path.join(tempFolder(), "file");
+    fs.writeFileSync(file, "");
+    expect(() => writeSettings(file, emptySettings())).toThrow("cannot write settings.json");
   });
 
   it("turns the switch on only for the value true", () => {

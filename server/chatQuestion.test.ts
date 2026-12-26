@@ -47,6 +47,9 @@ describe("a chat request", () => {
     ],
     [{ messages: [{ role: "assistant", tool_calls: [{}] }] }, "without an id"],
     [{ messages: HELLO, tools: [{}] }, "tools[0]"],
+    [{ messages: HELLO, tools: {} }, "tools has"],
+    [{ messages: HELLO, max_tokens: "100" }, "max_tokens has"],
+    [{ messages: HELLO, stream: "true" }, "stream has"],
     [{ messages: HELLO, tool_choice: "any" }, "tool_choice"],
     [{ messages: HELLO, response_format: { type: "json_schema" } }, "response_format"],
   ])("refuses %j", (body, text) => {

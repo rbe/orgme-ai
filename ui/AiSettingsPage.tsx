@@ -63,9 +63,9 @@ function SettingsCards({
 }) {
   const [settings, setSettings] = useState(first);
   // Each card saves its own part. The other parts stay as they are stored now.
-  const save = async (part: Partial<SettingsDraft>) => {
-    const now = await readSettings(apiBase);
-    const saved = await saveSettings(apiBase, { ...draftOf(now), ...part });
+  const save = async (change: (now: SettingsDraft) => SettingsDraft) => {
+    const now = draftOf(await readSettings(apiBase));
+    const saved = await saveSettings(apiBase, change(now));
     setSettings(saved);
     return saved;
   };
@@ -75,19 +75,21 @@ function SettingsCards({
         apiBase={apiBase}
         place="local"
         stored={settings.local}
-        save={async (local) => (await save({ local })).local}
+        save={async (local) => (await save((now) => ({ ...now, local }))).local}
         t={t}
       />
       <ProviderCard
         apiBase={apiBase}
         place="cloud"
         stored={settings.cloud}
-        save={async (cloud) => (await save({ cloud })).cloud}
+        save={async (cloud) => (await save((now) => ({ ...now, cloud }))).cloud}
         t={t}
       />
       <CloudAppsCard
         settings={settings}
-        save={async (cloudApps) => void (await save({ cloudApps }))}
+        save={async (app, isOn) => {
+          await save((now) => ({ ...now, cloudApps: { ...now.cloudApps, [app]: isOn } }));
+        }}
         t={t}
       />
     </>

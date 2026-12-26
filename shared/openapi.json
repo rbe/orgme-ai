@@ -569,7 +569,7 @@
             }
           },
           "403": {
-            "description": "The cloud AI needs the header of the owner action. The code is owner-action-missing.",
+            "description": "The cloud AI needs the header of the owner action. The code is owner-action-missing. A service that runs alone refuses a page of another site, without a code.",
             "content": {
               "application/json": {
                 "schema": {
@@ -674,7 +674,15 @@
               "rejected-key",
               "not-found",
               "rate-limited",
-              "provider-error"
+              "provider-error",
+              "address-wrong",
+              "address-not-local",
+              "address-not-cloud",
+              "key-wrong",
+              "key-missing",
+              "key-needs-https",
+              "model-missing",
+              "settings-file"
             ]
           }
         }
@@ -708,7 +716,7 @@
           },
           "baseUrl": {
             "type": "string",
-            "description": "The service ignores it for anthropic."
+            "description": "Needed for each provider except anthropic. The service ignores it for anthropic."
           },
           "model": {
             "type": "string"
@@ -819,7 +827,8 @@
             "enum": ["ollama", "anthropic", "openai-compat"]
           },
           "baseUrl": {
-            "type": "string"
+            "type": "string",
+            "description": "Needed for each provider except anthropic. The service ignores it for anthropic."
           },
           "apiKey": {
             "type": "string",

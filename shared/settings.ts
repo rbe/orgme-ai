@@ -13,6 +13,20 @@ export type Place = "local" | "cloud";
 /** The address of the API of Anthropic. The owner cannot change it. */
 export const ANTHROPIC_ADDRESS = "https://api.anthropic.com";
 
+/** Why the service refuses a value of the settings. The page has a text for each code. */
+export const SETTINGS_ERROR_CODES = [
+  "address-wrong",
+  "address-not-local",
+  "address-not-cloud",
+  "key-wrong",
+  "key-missing",
+  "key-needs-https",
+  "model-missing",
+  "settings-file",
+] as const;
+
+export type SettingsErrorCode = (typeof SETTINGS_ERROR_CODES)[number];
+
 /** One provider as the page reads it. A stored key never leaves the service. */
 export interface ProviderView {
   provider: ProviderName;

@@ -26,12 +26,15 @@ export async function start(
   const { cert, key } = ensureServerCertificate(options);
   const facts = containerFacts(env);
   const service = new AiService(options.settingsFolder, providerSender(facts), facts);
+  const ai = describeAi(service);
   const tokens = options.dataFolder ? prepareClients(options.dataFolder, cert) : null;
   const server = await startServer(
     { host: options.host, port: options.port, cert, key },
     { service, version, tokens, page, log },
   );
   const { port } = server.address() as AddressInfo;
-  log(`orgme-ai ${version} at https://${options.host}:${port}, ${describeAi(service)}`);
+  log(
+    `orgme-ai ${version} at https://${options.host}:${port}, settings in ${options.settingsFolder}, ${ai}`,
+  );
   return server;
 }

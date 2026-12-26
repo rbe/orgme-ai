@@ -5,7 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudApps, SettingsView } from "../shared/settings.ts";
 import { AiSettingsPage, navGroup, routes } from "./index.ts";
-import { missingKeys } from "./language.ts";
+import { SETTINGS_ERROR_CODES } from "../shared/settings.ts";
+import { isTextKey, missingKeys } from "./language.ts";
 
 const OFF = Object.fromEntries(AI_APPS.map((app) => [app, false])) as CloudApps;
 const EMPTY: SettingsView = { local: null, cloud: null, cloudApps: OFF };
@@ -146,16 +147,34 @@ describe("the page of the AI settings", () => {
     expect(await screen.findByText(/localhost:11434 does not answer/)).toBeVisible();
   });
 
+  it("drops the result of a test when the owner saves a new key", async () => {
+    const settings = { ...EMPTY, cloud: CLOUD };
+    service({
+      "GET /ai/settings": settings,
+      "PUT /ai/settings": settings,
+      "POST /ai/settings/test": [502, { error: "x", code: "rejected-key" }],
+    });
+    const user = show();
+    const cloud = await card("Cloud AI");
+    await user.click(cloud.getByRole("button", { name: /^Send a test question/ }));
+    expect(await cloud.findByText("ai.example refused the key.")).toBeVisible();
+    await user.type(cloud.getByLabelText(/^Key/), "new-key");
+    await user.click(cloud.getByRole("button", { name: "Save" }));
+    expect(await cloud.findByText("Saved.")).toBeVisible();
+    expect(cloud.queryByText("ai.example refused the key.")).toBeNull();
+    expect(cloud.getByRole("button", { name: "Save" })).toHaveFocus();
+  });
+
   it("shows the reason of a refused value", async () => {
     service({
       "GET /ai/settings": { ...EMPTY, local: LOCAL },
-      "PUT /ai/settings": [400, { error: "nas:1 is not on this machine." }],
+      "PUT /ai/settings": [400, { error: "x", code: "address-not-local" }],
     });
     const user = show();
     const local = await card("Local AI");
     await user.type(local.getByLabelText("Model"), "x");
     await user.click(local.getByRole("button", { name: "Save" }));
-    expect(await local.findByText("nas:1 is not on this machine.")).toBeVisible();
+    expect(await local.findByText(/^localhost:11434 is not on this machine/)).toBeVisible();
     expect(local.getByLabelText("Model")).toHaveValue("smallx");
   });
 });
@@ -184,6 +203,17 @@ describe("the switch of each app", () => {
   });
 });
 
+it("keeps a switch that another page changed in the meantime", async () => {
+  const settings = { ...EMPTY, cloud: CLOUD, cloudApps: { ...OFF, reelbox: true } };
+  service({ "GET /ai/settings": settings });
+  const user = show();
+  const one = await screen.findByLabelText("OrgMe may use the cloud AI");
+  const off = { ...settings, cloudApps: OFF };
+  service({ "GET /ai/settings": off, "PUT /ai/settings": off });
+  await user.click(one);
+  expect(calls.at(-1)?.body).toMatchObject({ cloudApps: { ...OFF, orgme: true } });
+});
+
 describe("the page around the settings", () => {
   it("says when the service does not answer, and loads again", async () => {
     service({});
@@ -196,6 +226,7 @@ describe("the page around the settings", () => {
 
   it("has every text in both languages and keeps the choice", async () => {
     expect(missingKeys()).toEqual([]);
+    for (const code of SETTINGS_ERROR_CODES) expect(isTextKey(`code_${code}`)).toBe(true);
     service({ "GET /ai/settings": EMPTY });
     const user = show();
     await user.click(screen.getByRole("button", { name: "Deutsch" }));

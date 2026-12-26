@@ -29,6 +29,8 @@
     "contract-check": "orgme-contract-check shared/openapi.json"
   },
   "peerDependencies": {
+    "@rbe/orgme-contract": "*",
+    "@rbe/orgme-ui": "*",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

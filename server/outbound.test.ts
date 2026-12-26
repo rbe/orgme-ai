@@ -1,4 +1,5 @@
 // id: ADR-2026-12-26-dst
+import http from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { providerSender, readEvents, readJson, readLines } from "./outbound.ts";
 import {
@@ -37,14 +38,13 @@ describe("a request to a provider", () => {
   });
 
   it("does not use the proxy of the environment", async () => {
-    const before = process.env.HTTP_PROXY;
-    process.env.HTTP_PROXY = "http://127.0.0.1:1";
+    const agent = http.globalAgent;
+    http.globalAgent = new http.Agent({ proxyEnv: { HTTP_PROXY: "http://127.0.0.1:1" } });
     provider.reply(json({ fine: true }));
     try {
       expect(await readJson(await get())).toEqual({ fine: true });
     } finally {
-      if (before === undefined) delete process.env.HTTP_PROXY;
-      else process.env.HTTP_PROXY = before;
+      http.globalAgent = agent;
     }
   });
 
@@ -68,6 +68,7 @@ describe("a request to a provider", () => {
     await expect(send({ method: "GET", url: gone.baseUrl, signal })).rejects.toMatchObject({
       code: "unreachable",
       status: 502,
+      cause: "ECONNREFUSED",
     });
   });
 
@@ -105,6 +106,11 @@ describe("the answer of a provider", () => {
     await expect(readJson(await get())).rejects.toMatchObject({ code: "provider-error" });
     provider.reply(events("{broken"));
     await expect(all(readEvents(await get()))).rejects.toMatchObject({ code: "provider-error" });
+  });
+
+  it("is an error when a line never ends", async () => {
+    provider.reply((_req, res) => res.writeHead(200).end("x".repeat(5 * 1024 * 1024)));
+    await expect(all(readLines(await get()))).rejects.toMatchObject({ code: "provider-error" });
   });
 
   it("is an error when the connection breaks", async () => {

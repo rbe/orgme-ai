@@ -1,15 +1,21 @@
 import { AI_ERROR_STATUS, type AiErrorCode } from "@rbe/orgme-contract";
+import type { SettingsErrorCode } from "../shared/settings.ts";
+
+type ErrorCode = AiErrorCode | SettingsErrorCode;
 
 /** An answer with a status of 400 or more. The message is a text for a person. */
 export class RequestError extends Error {
   readonly status: number;
-  readonly code: AiErrorCode | undefined;
+  readonly code: ErrorCode | undefined;
+  /** The code of Node for the cause, such as ECONNREFUSED. Only the log has it. */
+  readonly cause: string | undefined;
 
-  constructor(status: number, message: string, code?: AiErrorCode) {
+  constructor(status: number, message: string, code?: ErrorCode, cause?: string) {
     super(message);
     this.name = "RequestError";
     this.status = status;
     this.code = code;
+    this.cause = cause;
   }
 }
 
@@ -24,11 +30,11 @@ const AI_ERROR_TEXT: Record<AiErrorCode, string> = {
 };
 
 /** One of the failures of rule 18 of the contract. It holds no text of the provider. */
-export function aiError(code: AiErrorCode): RequestError {
-  return new RequestError(AI_ERROR_STATUS[code], AI_ERROR_TEXT[code], code);
+export function aiError(code: AiErrorCode, cause?: string): RequestError {
+  return new RequestError(AI_ERROR_STATUS[code], AI_ERROR_TEXT[code], code, cause);
 }
 
 /** The JSON body of an answer with a status of 400 or more. */
-export function errorBody(error: RequestError): { error: string; code?: AiErrorCode } {
+export function errorBody(error: RequestError): { error: string; code?: ErrorCode } {
   return error.code ? { error: error.message, code: error.code } : { error: error.message };
 }

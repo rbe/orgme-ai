@@ -15,7 +15,7 @@ import {
   type ProviderSettings,
   type Settings,
 } from "./settings.ts";
-import type { ContainerFacts } from "./thisMachine.ts";
+import { isOnThisMachine, type ContainerFacts } from "./thisMachine.ts";
 
 // What the routes can ask: the settings, the AI of an app, and an answer
 // (docs/adr/ADR-2026-12-26-dst.md).
@@ -75,8 +75,9 @@ export class AiService {
   }
 
   saveSettings(body: unknown) {
-    writeSettings(this.folder, parseSettings(body, readSettings(this.folder), this.facts));
-    return this.settings();
+    const settings = parseSettings(body, readSettings(this.folder), this.facts);
+    writeSettings(this.folder, settings);
+    return settingsView(settings);
   }
 
   /** The models of a provider that the owner is about to choose. */
@@ -95,9 +96,10 @@ export class AiService {
 
   /** Sends one fixed question to a stored provider. */
   async test(body: unknown, signal: AbortSignal): Promise<TestAnswer> {
-    const settings = readSettings(this.folder)[readPlace(body)];
+    const place = readPlace(body);
+    const settings = readSettings(this.folder)[place];
     if (!settings) throw aiError("not-set-up");
-    const { text } = await collectAnswer(this.ask(settings, TEST_QUESTION, signal));
+    const { text } = await collectAnswer(this.ask(place, settings, TEST_QUESTION, signal));
     return { answer: text.trim().slice(0, 500), model: settings.model, host: hostOf(settings) };
   }
 
@@ -121,11 +123,19 @@ export class AiService {
     return {
       model: settings.model,
       provider: settings.provider,
-      events: this.ask(settings, question, signal),
+      events: this.ask(place, settings, question, signal),
     };
   }
 
-  private ask(settings: ProviderSettings, question: ChatQuestion, signal: AbortSignal) {
+  private ask(
+    place: Place,
+    settings: ProviderSettings,
+    question: ChatQuestion,
+    signal: AbortSignal,
+  ) {
+    // Another copy of the service can have stored a name that is not this machine here.
+    if (place === "local" && !isOnThisMachine(new URL(settings.baseUrl), this.facts))
+      throw aiError("unreachable", "not on this machine");
     return ADAPTERS[settings.provider].answer(question, { settings, send: this.send, signal });
   }
 }

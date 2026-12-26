@@ -7,6 +7,11 @@ import type { Translate } from "./language.ts";
 import { hostOf } from "./providerForm.ts";
 import { useAction } from "./useAction.ts";
 
+function modelsFound(count: number, t: Translate): string {
+  if (count === 0) return t("noModels");
+  return count === 1 ? t("oneModel") : t("modelCount", { count });
+}
+
 /** The model: a text field, and a list that the provider gives after a press on the button. */
 export function ModelField({
   apiBase,
@@ -39,7 +44,6 @@ export function ModelField({
         />
         <Btn
           variant="secondary"
-          disabled={models.now.state === "running"}
           onClick={() => void models.run(() => listModels(apiBase, question))}
         >
           {question.place === "cloud" ? t("loadModelsFrom", { host }) : t("loadModels")}
@@ -65,7 +69,7 @@ export function ModelField({
       <ActionResult
         now={models.now}
         running={t("loadingModels")}
-        done={(names) => (names.length ? t("modelCount", { count: names.length }) : t("noModels"))}
+        done={(names) => modelsFound(names.length, t)}
         t={t}
         host={host}
       />

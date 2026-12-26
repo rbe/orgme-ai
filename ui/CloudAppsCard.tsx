@@ -1,6 +1,6 @@
 import { AI_APPS, type AiApp } from "@rbe/orgme-contract";
 import { Badge, Card } from "@rbe/orgme-ui";
-import type { CloudApps, SettingsView } from "../shared/settings.ts";
+import type { SettingsView } from "../shared/settings.ts";
 import { ActionResult } from "./ActionResult.tsx";
 import type { Translate } from "./language.ts";
 import { hostOf } from "./providerForm.ts";
@@ -27,12 +27,11 @@ export function CloudAppsCard({
   t,
 }: {
   settings: SettingsView;
-  save: (cloudApps: CloudApps) => Promise<void>;
+  save: (app: AiApp, isOn: boolean) => Promise<void>;
   t: Translate;
 }) {
   const saving = useAction<void>();
-  const set = (app: AiApp, isOn: boolean) =>
-    void saving.run(() => save({ ...settings.cloudApps, [app]: isOn }));
+  const set = (app: AiApp, isOn: boolean) => void saving.run(() => save(app, isOn));
   return (
     <Card title={t("appsTitle")}>
       <p>{t("appsIntro")}</p>
@@ -46,9 +45,7 @@ export function CloudAppsCard({
                 type="checkbox"
                 role="switch"
                 checked={settings.cloudApps[app]}
-                disabled={
-                  saving.now.state === "running" || (!settings.cloud && !settings.cloudApps[app])
-                }
+                disabled={!settings.cloud && !settings.cloudApps[app]}
                 onChange={(event) => set(app, event.target.checked)}
               />
               {t("appCloud", { app: appTitle(app) })}

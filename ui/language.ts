@@ -38,6 +38,7 @@ const TEXTS = {
     loadModelsFrom: "Load models from {host}",
     loadingModels: "Loading the models.",
     modelCount: "{count} models found.",
+    oneModel: "1 model found.",
     noModels: "The provider has no model. Load a model there first.",
     key: "Key",
     keyOptional: "Key (only if the server needs one)",
@@ -68,6 +69,16 @@ const TEXTS = {
     "code_rate-limited": "{host} takes no more requests now. Try again later.",
     "code_provider-error": "{host} answered with an error. Try another model.",
     "code_not-set-up": "No AI is set up. Save a provider first.",
+    "code_address-wrong":
+      "This is not an address of a provider. It starts with http:// or https:// and has only a host and a path.",
+    "code_address-not-local": "{host} is not on this machine. Set it as the cloud AI.",
+    "code_address-not-cloud": "{host} is on this machine. Set it as the local AI.",
+    "code_key-wrong": "The key holds a character that no key has. Copy it again.",
+    "code_key-missing": "Anthropic needs a key.",
+    "code_key-needs-https": "A key goes to another machine only over https. Change the address.",
+    "code_model-missing": "Type or choose a model.",
+    "code_settings-file":
+      "The AI service cannot read or write settings.json in its settings folder. Correct the file or delete it.",
     noAnswer: "The AI service does not answer. Check that its container runs.",
     errorStatus: "The AI service answered with status {status}.",
   },
@@ -101,6 +112,7 @@ const TEXTS = {
     loadModelsFrom: "Modelle von {host} laden",
     loadingModels: "Die Modelle werden geladen.",
     modelCount: "{count} Modelle gefunden.",
+    oneModel: "1 Modell gefunden.",
     noModels: "Der Anbieter hat kein Modell. Laden Sie dort zuerst ein Modell.",
     key: "Schlüssel",
     keyOptional: "Schlüssel (nur wenn der Server einen braucht)",
@@ -134,6 +146,19 @@ const TEXTS = {
     "code_provider-error":
       "{host} hat mit einem Fehler geantwortet. Versuchen Sie ein anderes Modell.",
     "code_not-set-up": "Es ist keine KI eingerichtet. Speichern Sie zuerst einen Anbieter.",
+    "code_address-wrong":
+      "Das ist keine Adresse eines Anbieters. Sie beginnt mit http:// oder https:// und hat nur einen Host und einen Pfad.",
+    "code_address-not-local":
+      "{host} ist nicht auf diesem Rechner. Tragen Sie ihn als Cloud-KI ein.",
+    "code_address-not-cloud": "{host} ist auf diesem Rechner. Tragen Sie ihn als lokale KI ein.",
+    "code_key-wrong":
+      "Der Schlüssel enthält ein Zeichen, das kein Schlüssel hat. Kopieren Sie ihn neu.",
+    "code_key-missing": "Anthropic braucht einen Schlüssel.",
+    "code_key-needs-https":
+      "Ein Schlüssel geht nur über https an einen anderen Rechner. Ändern Sie die Adresse.",
+    "code_model-missing": "Geben Sie ein Modell ein oder wählen Sie eines.",
+    "code_settings-file":
+      "Der KI-Dienst kann settings.json in seinem Ordner nicht lesen oder schreiben. Korrigieren oder löschen Sie die Datei.",
     noAnswer: "Der KI-Dienst antwortet nicht. Prüfen Sie, ob sein Container läuft.",
     errorStatus: "Der KI-Dienst antwortet mit Status {status}.",
   },
