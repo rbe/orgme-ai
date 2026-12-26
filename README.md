@@ -1,1 +1,58 @@
-# orgme-ai
+# AI service of OrgMe
+
+You set the AI once, here. OrgMe and each app, such as ernaehrung, then ask it through this service. Only this service holds the keys.
+
+- **Local AI:** Ollama, oMLX, LM Studio, or llama.cpp on your machine. No question leaves the machine.
+- **Cloud AI:** Anthropic, or a provider with the API of OpenAI. An app uses it only when its own switch is on. All switches are off at the start. A request to the cloud also needs a button or a command of yours.
+- When the AI of an app fails, the app gets an error. The service does not ask the other AI.
+
+OrgMe and the apps do not use this service yet. That is the next step of the plan in `rbe/finanzdesk`.
+
+## Run
+
+You need Make and Podman. `DEPS_TOKEN` is a GitHub token that reads `rbe/orgme-contract` and `rbe/orgme-ui`.
+
+```sh
+export DEPS_TOKEN=...
+make setup
+make build
+make run
+```
+
+Open https://127.0.0.1:8451. The certificate is self-signed, so the browser asks once. `make stop` stops the service.
+
+On the page:
+
+1. Choose the provider of the local AI, such as Ollama.
+2. Keep or change the address. Type it as on your machine, such as `http://localhost:11434`. The service finds your machine from its container.
+3. Press "Load models" and choose a model.
+4. Press "Save", and then "Send a test question".
+
+## Settings file
+
+The settings are in `~/.config/orgme-ai/settings.json`, or in `$XDG_CONFIG_HOME/orgme-ai`. The file holds your keys in plain text, and only your user can read it. The page never shows a stored key. To remove everything, stop the service and delete the folder.
+
+## In the pod of an app
+
+With `ORGME_SUBSYSTEM_DIR` the service listens only on `https://127.0.0.1:4175`, and it writes one folder for each app: `clients/<app>/token` and `clients/<app>/cert.pem`. An app mounts only its own folder. [Rule 18 of the contract](https://github.com/rbe/orgme-contract/blob/main/docs/adr/ADR-0001.md) states what an app does.
+
+| Route                       | Who    | What                                                        |
+| --------------------------- | ------ | ----------------------------------------------------------- |
+| `GET /health`               | all    | name, version, contract version                             |
+| `GET /status`               | an app | which AI the app gets, and if a question leaves the machine |
+| `POST /v1/chat/completions` | an app | a question, in the shape of the OpenAI API                  |
+| `GET`, `PUT /settings`      | OrgMe  | the settings, without the keys                              |
+| `POST /settings/models`     | OrgMe  | the models of a provider                                    |
+| `POST /settings/test`       | OrgMe  | one fixed test question                                     |
+
+[shared/openapi.json](shared/openapi.json) describes the routes.
+
+## When it does not work
+
+| The page says                  | Do this                                                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| "... does not answer"          | Start Ollama or oMLX. Check the port. On Linux, the model server must also listen on the address that Podman uses for the host. |
+| "... refused the key"          | Type the key again and save.                                                                                                    |
+| "... does not have this model" | Load the models again and choose one.                                                                                           |
+
+The log (`podman logs`) has one line for each failure, with the app and the kind. It holds no question, no answer, and no key.

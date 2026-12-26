@@ -1,0 +1,12 @@
+# make builds the image from build/image-context (Makefile, IMAGE_FROM_DIST).
+.git
+.github
+.claude
+CLAUDE.md
+docs
+node_modules
+build
+*.local
+.env
+.env.*
+.DS_Store

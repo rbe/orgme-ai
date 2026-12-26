@@ -1,0 +1,142 @@
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import type { AiErrorCode } from "@rbe/orgme-contract";
+import { aiError } from "./requestError.ts";
+import { connectHost, type ContainerFacts } from "./thisMachine.ts";
+
+// The one place that sends a request to a provider. It uses no proxy of the
+// environment and follows no redirect, so a request reaches only the host that
+// the owner set. It has no limit for the whole answer, because a local model
+// can need minutes for its first word.
+
+const CONNECT_LIMIT_MS = 10_000;
+
+export interface OutboundRequest {
+  method: "GET" | "POST";
+  url: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  signal: AbortSignal;
+}
+
+export type SendToProvider = (request: OutboundRequest) => Promise<http.IncomingMessage>;
+
+function codeOfStatus(status: number): AiErrorCode {
+  if (status === 401 || status === 403) return "rejected-key";
+  if (status === 404) return "not-found";
+  if (status === 429) return "rate-limited";
+  return "provider-error";
+}
+
+function requestOptions(request: OutboundRequest, url: URL, facts: ContainerFacts) {
+  return {
+    method: request.method,
+    host: connectHost(url, facts),
+    port: url.port || undefined,
+    path: `${url.pathname}${url.search}`,
+    // The provider sees the address that the owner typed. Ollama refuses others.
+    headers: { host: url.host, accept: "*/*", "user-agent": "ai-service", ...request.headers },
+    // The certificate of the provider names the host of the address. An IP address has no name.
+    servername: net.isIP(url.hostname.replace(/^\[|\]$/g, "")) ? undefined : url.hostname,
+    signal: request.signal,
+  };
+}
+
+function limitConnect(outgoing: http.ClientRequest): void {
+  const timer = setTimeout(
+    () => outgoing.destroy(new Error("no connection in time")),
+    CONNECT_LIMIT_MS,
+  );
+  const connected = () => clearTimeout(timer);
+  outgoing.once("close", connected);
+  outgoing.once("socket", (socket) => {
+    if (!socket.connecting) connected();
+    else socket.once("connect", connected);
+  });
+}
+
+/** Returns the function that asks a provider and answers only a status of 200. */
+export function providerSender(facts: ContainerFacts): SendToProvider {
+  return (request) =>
+    new Promise((resolve, reject) => {
+      const url = new URL(request.url);
+      const body = request.body === undefined ? undefined : JSON.stringify(request.body);
+      const options = requestOptions(request, url, facts);
+      if (body !== undefined)
+        Object.assign(options.headers, {
+          "content-type": "application/json",
+          "content-length": String(Buffer.byteLength(body)),
+        });
+      const outgoing = (url.protocol === "https:" ? https : http).request(options);
+      limitConnect(outgoing);
+      outgoing.once("error", () => reject(aiError("unreachable")));
+      outgoing.once("response", (answer) => {
+        if (answer.statusCode === 200) {
+          resolve(answer);
+          return;
+        }
+        answer.destroy();
+        reject(aiError(codeOfStatus(answer.statusCode ?? 0)));
+      });
+      outgoing.end(body);
+    });
+}
+
+/** The parts of an answer. A connection that breaks is an error of the provider's side. */
+async function* receivedParts(answer: http.IncomingMessage): AsyncGenerator<Buffer> {
+  try {
+    yield* answer as AsyncIterable<Buffer>;
+  } catch {
+    throw aiError("unreachable");
+  }
+}
+
+const MAX_JSON_BYTES = 4 * 1024 * 1024;
+
+/** Reads a short JSON answer, such as a list of models. */
+export async function readJson(answer: http.IncomingMessage): Promise<unknown> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of receivedParts(answer)) {
+    size += part.length;
+    if (size > MAX_JSON_BYTES) throw aiError("provider-error");
+    parts.push(part);
+  }
+  try {
+    return JSON.parse(Buffer.concat(parts).toString("utf8"));
+  } catch {
+    throw aiError("provider-error");
+  }
+}
+
+/** The lines of an answer, each one as soon as it is complete. */
+export async function* readLines(answer: http.IncomingMessage): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let rest = "";
+  for await (const part of receivedParts(answer)) {
+    const lines = (rest + decoder.decode(part, { stream: true })).split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) yield line.replace(/\r$/, "");
+  }
+  if (rest) yield rest;
+}
+
+/** The JSON of each data line of an event stream, up to [DONE]. */
+export async function* readEvents(answer: http.IncomingMessage): AsyncGenerator<unknown> {
+  for await (const line of readLines(answer)) {
+    if (!line.startsWith("data:")) continue;
+    const data = line.slice("data:".length).trim();
+    if (data === "[DONE]") return;
+    yield parseLine(data);
+  }
+}
+
+/** The JSON of one line of a provider. */
+export function parseLine(line: string): unknown {
+  try {
+    return JSON.parse(line);
+  } catch {
+    throw aiError("provider-error");
+  }
+}

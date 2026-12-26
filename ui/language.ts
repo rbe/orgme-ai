@@ -1,0 +1,172 @@
+// The page has German and English (ADR-0026 decision 10 of rbe/finanzdesk).
+// The reader switches the language, and the browser keeps the choice.
+
+export type Language = "de" | "en";
+
+export const LANGUAGES: readonly Language[] = ["de", "en"];
+
+const STORAGE_KEY = "orgme-ai.language";
+
+const TEXTS = {
+  en: {
+    language: "Language",
+    title: "AI",
+    intro:
+      "Set the AI once. OrgMe and each app then ask it through the AI service. Only this service holds the keys.",
+    loading: "Loading the AI settings.",
+    reload: "Load again",
+    localTitle: "Local AI",
+    localIntro:
+      "A model server on this machine, such as Ollama or oMLX. No question leaves the machine.",
+    cloudTitle: "Cloud AI",
+    cloudIntro:
+      "A provider on the internet. An app uses it only when its switch below is on, and only when you start the request.",
+    notSet: "not set up",
+    isSet: "{model} at {host}",
+    provider: "Provider",
+    provider_none: "None",
+    provider_ollama: "Ollama",
+    provider_anthropic: "Anthropic",
+    "provider_openai-compat": "Server with the OpenAI API",
+    localCompatHint: "For example oMLX, LM Studio, or llama.cpp.",
+    address: "Address",
+    addressLocalHint: "Type the address as on this machine, such as {address}.",
+    model: "Model",
+    modelHint: "Load the list and choose a model, or type its name.",
+    chooseModel: "Choose a model",
+    loadModels: "Load models",
+    loadModelsFrom: "Load models from {host}",
+    loadingModels: "Loading the models.",
+    modelCount: "{count} models found.",
+    noModels: "The provider has no model. Load a model there first.",
+    key: "Key",
+    keyOptional: "Key (only if the server needs one)",
+    keyStored: "A key is stored. Leave the field empty to keep it.",
+    removeKey: "Remove the stored key when you save",
+    save: "Save",
+    saving: "Saving.",
+    saved: "Saved.",
+    test: "Send a test question",
+    testTo: "Send a test question to {host}",
+    testing: "Waiting for the answer. A local model can need a minute to start.",
+    testWorks: "It works. {model} answered: {answer}",
+    testEmpty: "It works. {model} answered without a text.",
+    saveFirst: "Save your changes before the test.",
+    appsTitle: "Which app may use the cloud AI",
+    appsIntro:
+      "Every switch starts off. An app with its switch off uses the local AI only. If its AI fails, the app gets an error and never the other AI.",
+    appsTools:
+      "This is not the switch for the tools of an app in OrgMe. That one lets the assistant of OrgMe read the data of the app. This one lets the app send its own questions to the cloud.",
+    appsNoCloud: "No cloud AI is set up, so a switch cannot be turned on.",
+    appCloud: "{app} may use the cloud AI",
+    appLocal: "uses the local AI",
+    appExternal: "asks {host}",
+    appNone: "has no AI",
+    code_unreachable: "{host} does not answer. Check that it runs and that the address is right.",
+    "code_rejected-key": "{host} refused the key.",
+    "code_not-found": "{host} does not have this model or this address.",
+    "code_rate-limited": "{host} takes no more requests now. Try again later.",
+    "code_provider-error": "{host} answered with an error. Try another model.",
+    "code_not-set-up": "No AI is set up. Save a provider first.",
+    noAnswer: "The AI service does not answer. Check that its container runs.",
+    errorStatus: "The AI service answered with status {status}.",
+  },
+  de: {
+    language: "Sprache",
+    title: "KI",
+    intro:
+      "Stellen Sie die KI einmal ein. OrgMe und jede App fragen sie dann über den KI-Dienst. Nur dieser Dienst hat die Schlüssel.",
+    loading: "Die KI-Einstellungen werden geladen.",
+    reload: "Neu laden",
+    localTitle: "Lokale KI",
+    localIntro:
+      "Ein Modell-Server auf diesem Rechner, zum Beispiel Ollama oder oMLX. Keine Frage verlässt den Rechner.",
+    cloudTitle: "Cloud-KI",
+    cloudIntro:
+      "Ein Anbieter im Internet. Eine App nutzt ihn nur, wenn ihr Schalter unten an ist und wenn Sie die Anfrage starten.",
+    notSet: "nicht eingerichtet",
+    isSet: "{model} bei {host}",
+    provider: "Anbieter",
+    provider_none: "Keiner",
+    provider_ollama: "Ollama",
+    provider_anthropic: "Anthropic",
+    "provider_openai-compat": "Server mit der OpenAI-API",
+    localCompatHint: "Zum Beispiel oMLX, LM Studio oder llama.cpp.",
+    address: "Adresse",
+    addressLocalHint: "Geben Sie die Adresse wie auf diesem Rechner ein, zum Beispiel {address}.",
+    model: "Modell",
+    modelHint: "Laden Sie die Liste und wählen Sie ein Modell, oder geben Sie den Namen ein.",
+    chooseModel: "Modell wählen",
+    loadModels: "Modelle laden",
+    loadModelsFrom: "Modelle von {host} laden",
+    loadingModels: "Die Modelle werden geladen.",
+    modelCount: "{count} Modelle gefunden.",
+    noModels: "Der Anbieter hat kein Modell. Laden Sie dort zuerst ein Modell.",
+    key: "Schlüssel",
+    keyOptional: "Schlüssel (nur wenn der Server einen braucht)",
+    keyStored: "Ein Schlüssel ist gespeichert. Lassen Sie das Feld leer, um ihn zu behalten.",
+    removeKey: "Den gespeicherten Schlüssel beim Speichern entfernen",
+    save: "Speichern",
+    saving: "Wird gespeichert.",
+    saved: "Gespeichert.",
+    test: "Testfrage senden",
+    testTo: "Testfrage an {host} senden",
+    testing: "Warten auf die Antwort. Ein lokales Modell braucht zum Starten bis zu einer Minute.",
+    testWorks: "Es funktioniert. {model} antwortet: {answer}",
+    testEmpty: "Es funktioniert. {model} antwortet ohne Text.",
+    saveFirst: "Speichern Sie Ihre Änderungen vor dem Test.",
+    appsTitle: "Welche App die Cloud-KI nutzen darf",
+    appsIntro:
+      "Am Anfang sind alle Schalter aus. Eine App, deren Schalter aus ist, nutzt nur die lokale KI. Wenn ihre KI ausfällt, bekommt die App einen Fehler und nie die andere KI.",
+    appsTools:
+      "Das ist nicht der Schalter „Werkzeuge von …“ in OrgMe. Mit jenem Schalter darf der Assistent von OrgMe die Daten der App lesen. Mit diesem Schalter darf die App ihre eigenen Fragen an die Cloud senden.",
+    appsNoCloud:
+      "Es ist keine Cloud-KI eingerichtet. Deshalb lässt sich kein Schalter einschalten.",
+    appCloud: "{app} darf die Cloud-KI nutzen",
+    appLocal: "nutzt die lokale KI",
+    appExternal: "fragt {host}",
+    appNone: "hat keine KI",
+    code_unreachable: "{host} antwortet nicht. Prüfen Sie, ob er läuft und ob die Adresse stimmt.",
+    "code_rejected-key": "{host} hat den Schlüssel abgelehnt.",
+    "code_not-found": "{host} kennt dieses Modell oder diese Adresse nicht.",
+    "code_rate-limited":
+      "{host} nimmt jetzt keine Anfragen mehr an. Versuchen Sie es später erneut.",
+    "code_provider-error":
+      "{host} hat mit einem Fehler geantwortet. Versuchen Sie ein anderes Modell.",
+    "code_not-set-up": "Es ist keine KI eingerichtet. Speichern Sie zuerst einen Anbieter.",
+    noAnswer: "Der KI-Dienst antwortet nicht. Prüfen Sie, ob sein Container läuft.",
+    errorStatus: "Der KI-Dienst antwortet mit Status {status}.",
+  },
+} as const;
+
+export type TextKey = keyof (typeof TEXTS)["en"];
+export type Translate = (key: TextKey, values?: Record<string, string | number>) => string;
+
+export function translator(language: Language): Translate {
+  const texts = TEXTS[language];
+  return (key, values = {}) =>
+    texts[key].replace(/\{(\w+)\}/g, (match, name: string) =>
+      name in values ? String(values[name]) : match,
+    );
+}
+
+export function isTextKey(key: string): key is TextKey {
+  return Object.hasOwn(TEXTS.en, key);
+}
+
+export function initialLanguage(): Language {
+  const stored = window.localStorage.getItem(STORAGE_KEY);
+  if (stored === "de" || stored === "en") return stored;
+  return window.navigator.language.toLowerCase().startsWith("de") ? "de" : "en";
+}
+
+export function rememberLanguage(language: Language): void {
+  window.localStorage.setItem(STORAGE_KEY, language);
+}
+
+/** The keys that only one language has. A test checks that there are none. */
+export function missingKeys(): string[] {
+  const en = Object.keys(TEXTS.en);
+  const de = Object.keys(TEXTS.de);
+  return [...en.filter((key) => !de.includes(key)), ...de.filter((key) => !en.includes(key))];
+}

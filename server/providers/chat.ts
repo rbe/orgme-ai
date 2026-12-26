@@ -1,0 +1,75 @@
+// What the service asks a provider, and what it gets back. Each adapter
+// translates between these shapes and the API of its provider.
+import type { JsonObject } from "../jsonValue.ts";
+import type { SendToProvider } from "../outbound.ts";
+import type { ProviderSettings } from "../settings.ts";
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  /** The arguments as JSON text. */
+  arguments: string;
+}
+
+export type ChatMessage =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string; toolCalls: ToolCall[] }
+  | { role: "tool"; content: string; toolCallId: string };
+
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  /** A JSON Schema. */
+  parameters: JsonObject;
+}
+
+export type ToolChoice = "auto" | "none" | "required" | { name: string };
+
+/** The form of the answer: free text, any JSON, or JSON of a schema. */
+export type AnswerFormat =
+  { type: "text" } | { type: "json" } | { type: "schema"; name: string; schema: JsonObject };
+
+export interface ChatQuestion {
+  messages: ChatMessage[];
+  tools: ToolDefinition[];
+  toolChoice: ToolChoice;
+  format: AnswerFormat;
+  stop: string[];
+  maxTokens?: number;
+  temperature?: number;
+  topP?: number;
+  seed?: number;
+  /** Turns the thinking of the model on or off. Left out: the model decides. */
+  think?: boolean;
+  /** The context size in tokens, for Ollama. */
+  contextSize?: number;
+}
+
+export type FinishReason = "stop" | "length" | "tool_calls" | "content_filter";
+
+/** One part of an answer, in the order in which the provider sends it. */
+export type ChatEvent =
+  | { type: "text"; text: string }
+  | { type: "thinking"; text: string }
+  | { type: "tool-start"; index: number; id: string; name: string }
+  | { type: "tool-arguments"; index: number; text: string }
+  | { type: "usage"; inputTokens?: number; outputTokens?: number }
+  | { type: "end"; reason: FinishReason };
+
+export interface ProviderCall {
+  settings: ProviderSettings;
+  send: SendToProvider;
+  signal: AbortSignal;
+}
+
+export interface ProviderAdapter {
+  listModels(call: Omit<ProviderCall, "settings"> & { settings: Connection }): Promise<string[]>;
+  answer(question: ChatQuestion, call: ProviderCall): AsyncGenerator<ChatEvent>;
+}
+
+export type Connection = Omit<ProviderSettings, "model">;
+
+/** The tools that the model may use. */
+export function offeredTools(question: ChatQuestion): ToolDefinition[] {
+  return question.toolChoice === "none" ? [] : question.tools;
+}
