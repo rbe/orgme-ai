@@ -2,7 +2,7 @@
 import https from "node:https";
 import type { AddressInfo } from "node:net";
 import { AI_APPS, type AiApp } from "@rbe/orgme-contract";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiService } from "./aiService.ts";
 import { startServer } from "./httpServer.ts";
 import { emptySettings, writeSettings, type ProviderSettings } from "./settings.ts";
@@ -319,11 +319,22 @@ describe("the log and the other paths", () => {
   });
 
   it("has one line for an unexpected failure, with its place and without its message", async () => {
-    const { asApp } = await serve({ local: { ...LOCAL, baseUrl: "private text" } });
+    const { asApp } = await serve({ local: LOCAL });
+    vi.spyOn(AiService.prototype, "status").mockImplementationOnce(() => {
+      throw new TypeError("private text");
+    });
     expect((await asApp("reelbox", "/status")).status).toBe(500);
     expect(log).toHaveLength(1);
     expect(log[0]).toMatch(/^reelbox \/status: 500 TypeError at /);
     expect(log[0]).not.toContain("private text");
+  });
+
+  // id: ADR-2026-12-26-dst
+  it("answers the status with a code when an entry of the settings file is wrong", async () => {
+    const { asApp } = await serve({ local: { ...LOCAL, baseUrl: "private text" } });
+    const answer = await asApp("reelbox", "/status");
+    expect(answer.json()).toMatchObject({ code: "settings-file" });
+    expect(log).toEqual(["reelbox /status: 500 settings-file"]);
   });
 
   it("takes an app that stops an answer for no failure, and stops the provider", async () => {

@@ -1,5 +1,8 @@
 // id: ADR-2026-12-26-dst
 import http from "node:http";
+import https from "node:https";
+import net, { type AddressInfo } from "node:net";
+import tls from "node:tls";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { providerSender, readEvents, readJson, readLines } from "./outbound.ts";
 import {
@@ -9,6 +12,7 @@ import {
   ON_THE_MACHINE,
   type FakeProvider,
 } from "./testing/fakeProvider.ts";
+import { generateSelfSignedCertificate } from "./tls-cert.ts";
 
 const send = providerSender(ON_THE_MACHINE);
 let provider: FakeProvider;
@@ -82,6 +86,49 @@ describe("a request to a provider", () => {
     );
     await expect(get(app.signal)).rejects.toThrow();
     await stopped;
+  });
+});
+
+describe("the limit for the connection", () => {
+  const limited = providerSender(ON_THE_MACHINE, 200);
+  const ask = (port: number) => {
+    const { signal } = new AbortController();
+    return limited({ method: "GET", url: `https://127.0.0.1:${port}/x`, signal });
+  };
+
+  // id: ADR-2026-12-26-dst
+  it("holds for a provider that does not answer the TLS handshake", async () => {
+    const sockets: net.Socket[] = [];
+    const silent = net.createServer((socket) => sockets.push(socket));
+    await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+    try {
+      await expect(ask((silent.address() as AddressInfo).port)).rejects.toMatchObject({
+        code: "unreachable",
+        cause: "ETIMEDOUT",
+      });
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      silent.close();
+    }
+  });
+
+  // id: ADR-2026-12-26-dst
+  it("ends with the handshake, so a slow answer over https arrives", async () => {
+    const pair = generateSelfSignedCertificate();
+    const trusted = tls.getCACertificates("default");
+    tls.setDefaultCACertificates([...trusted, pair.cert]);
+    const slow = https.createServer(pair, (_req, res) => {
+      setTimeout(() => res.end('{"fine":true}'), 400);
+    });
+    await new Promise<void>((resolve) => slow.listen(0, "127.0.0.1", resolve));
+    try {
+      const answer = await ask((slow.address() as AddressInfo).port);
+      expect(await readJson(answer)).toEqual({ fine: true });
+    } finally {
+      tls.setDefaultCACertificates(trusted);
+      slow.close();
+      slow.closeAllConnections();
+    }
   });
 });
 

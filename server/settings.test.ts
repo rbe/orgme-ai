@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   emptySettings,
+  parseConnection,
   parseSettings,
   readSettings,
   settingsView,
@@ -62,6 +63,30 @@ describe("the settings file", () => {
       JSON.stringify({ cloudApps: { orgme: true, reelbox: "yes" } }),
     );
     expect(readSettings(folder).cloudApps).toEqual({ ...OFF, orgme: true });
+  });
+});
+
+describe("a wrong entry in the settings file", () => {
+  const LOCAL = { ...OLLAMA, apiKey: null };
+  const HOSTED = { ...CLOUD, apiKey: "key-1" };
+
+  // id: ADR-2026-12-26-dst
+  it.each([
+    ["local", "ollama"],
+    ["local", { ...LOCAL, provider: "anthropic" }],
+    ["local", { ...LOCAL, baseUrl: "private text" }],
+    ["local", { ...LOCAL, baseUrl: "ftp://localhost" }],
+    ["local", { ...LOCAL, model: 1 }],
+    ["local", { ...OLLAMA }],
+    ["cloud", { ...HOSTED, provider: "ollama" }],
+    ["cloud", { ...HOSTED, apiKey: 1 }],
+    ["cloud", { ...HOSTED, baseUrl: "http://ai.example" }],
+  ])("is an error of the file: %s %j", (place, entry) => {
+    const folder = tempFolder();
+    fs.writeFileSync(path.join(folder, "settings.json"), JSON.stringify({ [place]: entry }));
+    expect(() => readSettings(folder)).toThrow(
+      expect.objectContaining({ code: "settings-file", status: 500 }),
+    );
   });
 });
 
@@ -129,6 +154,30 @@ describe("the address", () => {
       expect(() => parse({ local: { ...OLLAMA, baseUrl } })).toThrow("The address of the provider");
     },
   );
+});
+
+describe("a stored address that this copy refuses", () => {
+  const machine = { ...OLLAMA, baseUrl: "http://host.containers.internal:11434" };
+  const stored: Settings = { ...emptySettings(), local: { ...machine, apiKey: null } as never };
+
+  // id: ADR-2026-12-26-dst
+  it("does not block a save while it stays as it is", () => {
+    const saved = parse({ local: machine, cloud: CLOUD }, stored);
+    expect(saved.local).toEqual(stored.local);
+    expect(saved.cloud?.model).toBe("big");
+  });
+
+  // id: ADR-2026-12-26-dst
+  it("is refused with a new key, with another address, and for a list of models", () => {
+    expect(() => parse({ local: { ...machine, apiKey: "k" } }, stored)).toThrow(
+      "is not on this machine",
+    );
+    const moved = { ...machine, baseUrl: "http://host.containers.internal:1" };
+    expect(() => parse({ local: moved }, stored)).toThrow("is not on this machine");
+    expect(() => parseConnection("local", machine, stored.local, ON_THE_MACHINE)).toThrow(
+      "is not on this machine",
+    );
+  });
 });
 
 describe("a wrong body", () => {

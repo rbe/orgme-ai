@@ -48,21 +48,21 @@ const CONVERSATION = {
 };
 const HELLO = { messages: [{ role: "user", content: "Hello" }] };
 
-function call(name: ProviderName, apiKey: string | null, baseUrl: string) {
+function call(name: ProviderName, apiKey: string | null, baseUrl: string, onThisMachine = true) {
   const { signal } = new AbortController();
   const settings = { provider: name, baseUrl, model: "m1", apiKey };
-  return { settings, send: sendInstead(provider), signal };
+  return { settings, onThisMachine, send: sendInstead(provider), signal };
 }
 
 async function ask(
   name: ProviderName,
   body: unknown,
-  { apiKey = null as string | null, baseUrl = "http://localhost:1" } = {},
+  { apiKey = null as string | null, baseUrl = "http://localhost:1", onThisMachine = true } = {},
 ): Promise<ChatEvent[]> {
   const found: ChatEvent[] = [];
   const answer = ADAPTERS[name].answer(
     parseChatRequest(body).question,
-    call(name, apiKey, baseUrl),
+    call(name, apiKey, baseUrl, onThisMachine),
   );
   for await (const event of answer) found.push(event);
   return found;
@@ -168,7 +168,7 @@ describe("a server with the API of OpenAI", () => {
 
   it("sends a cloud provider no field that only a local server knows", async () => {
     provider.reply(events(STOP, "[DONE]"));
-    const cloud = { apiKey: "k", baseUrl: "https://api.openai.com" };
+    const cloud = { apiKey: "k", baseUrl: "https://api.openai.com", onThisMachine: false };
     await ask("openai-compat", { ...HELLO, max_tokens: 9, think: true, num_ctx: 1 }, cloud);
     expect(provider.seen[0].body).toEqual({
       ...HELLO,
@@ -199,6 +199,34 @@ describe("a server with the API of OpenAI", () => {
       { type: "tool-arguments", index: 0, text: '{"q":1}' },
       { type: "usage", inputTokens: 5, outputTokens: 2 },
       { type: "end", reason: "tool_calls" },
+    ]);
+  });
+
+  const calls = (...parts: unknown[]) =>
+    events(...parts.map((part) => ({ choices: [{ delta: { tool_calls: [part] } }] })), "[DONE]");
+
+  // id: ADR-2026-12-26-dst
+  it("keeps apart tool calls that come without an index", async () => {
+    provider.reply(
+      calls(
+        { id: "x", function: { name: "find", arguments: '{"q":' } },
+        { function: { arguments: "1}" } },
+        { id: "y", function: { name: "find", arguments: '{"q":' } },
+        { id: "y", function: { name: "find", arguments: "2}" } },
+        { function: { name: "list", arguments: "{}" } },
+      ),
+    );
+    const answer = await ask("openai-compat", HELLO);
+    const fallback = expect.stringMatching(/^call_[0-9a-f-]{36}$/);
+    expect(answer).toEqual([
+      { type: "tool-start", index: 0, id: "x", name: "find" },
+      { type: "tool-arguments", index: 0, text: '{"q":' },
+      { type: "tool-arguments", index: 0, text: "1}" },
+      { type: "tool-start", index: 1, id: "y", name: "find" },
+      { type: "tool-arguments", index: 1, text: '{"q":' },
+      { type: "tool-arguments", index: 1, text: "2}" },
+      { type: "tool-start", index: 2, id: fallback, name: "list" },
+      { type: "tool-arguments", index: 2, text: "{}" },
     ]);
   });
 

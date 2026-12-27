@@ -3,6 +3,7 @@ import { listOf, numberOf, objectOf, textOf, type JsonObject } from "../jsonValu
 import { parseLine, readJson, readLines } from "../outbound.ts";
 import { aiError } from "../requestError.ts";
 import {
+  bearerHeaders,
   offeredTools,
   type AnswerFormat,
   type ChatEvent,
@@ -12,10 +13,6 @@ import {
 } from "./chat.ts";
 
 // The own API of Ollama. Its OpenAI layer takes no context size.
-
-function headers(apiKey: string | null): Record<string, string> {
-  return apiKey ? { authorization: `Bearer ${apiKey}` } : {};
-}
 
 function toolNames(messages: ChatMessage[]): Map<string, string> {
   const calls = messages.flatMap((message) =>
@@ -114,7 +111,7 @@ export const ollama: ProviderAdapter = {
     const answer = await send({
       method: "GET",
       url: `${settings.baseUrl}/api/tags`,
-      headers: headers(settings.apiKey),
+      headers: bearerHeaders(settings.apiKey),
       signal,
     });
     const { models } = objectOf(await readJson(answer));
@@ -124,7 +121,7 @@ export const ollama: ProviderAdapter = {
     const answer = await send({
       method: "POST",
       url: `${settings.baseUrl}/api/chat`,
-      headers: headers(settings.apiKey),
+      headers: bearerHeaders(settings.apiKey),
       body: requestBody(question, settings.model),
       signal,
     });

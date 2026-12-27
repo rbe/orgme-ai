@@ -1,6 +1,6 @@
 {
   "name": "@rbe/orgme-ai",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The AI service of OrgMe and its subsystems: it holds the AI settings of the owner and asks the model for each app.",
   "type": "module",
   "license": "UNLICENSED",
