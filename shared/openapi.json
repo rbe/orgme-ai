@@ -1,0 +1,1187 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "AI service",
+    "version": "1.0.0",
+    "description": "The AI service of OrgMe and its subsystems (docs/adr/ADR-2026-12-26-dst.md, and rule 18 of rbe/orgme-contract). In a pod it listens on 127.0.0.1:4175, and every request needs the bearer token of an app. Alone it has no token: it answers its settings page and the routes below /settings, and only for a browser of this machine."
+  },
+  "servers": [
+    {
+      "url": "https://127.0.0.1:4175",
+      "description": "In the pod of an app"
+    },
+    {
+      "url": "https://127.0.0.1:8451",
+      "description": "Alone, with make run"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Name, version, and contract version",
+        "responses": {
+          "200": {
+            "description": "The service runs. The route reads no file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "summary": "Read the AI settings",
+        "responses": {
+          "200": {
+            "description": "The settings without the keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only OrgMe may use this route. A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putSettings",
+        "summary": "Replace the AI settings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored settings without the keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body or a value in it is wrong. The text names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only OrgMe may use this route. A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/models": {
+      "post": {
+        "operationId": "listModels",
+        "summary": "Ask a provider for its models",
+        "description": "The owner starts this request with a button. It asks the host in the body.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelsQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The names of the models.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Models"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body or a value in it is wrong. The text names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only OrgMe may use this route. A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider failed. The code names the kind of the failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/test": {
+      "post": {
+        "operationId": "testProvider",
+        "summary": "Send a fixed test question to a stored provider",
+        "description": "The owner starts this request with a button.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The provider answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body or a value in it is wrong. The text names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only OrgMe may use this route. A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No AI is set up. The code is not-set-up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider failed. The code names the kind of the failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/status": {
+      "get": {
+        "operationId": "getStatus",
+        "summary": "The AI that the asking app gets",
+        "responses": {
+          "200": {
+            "description": "The AI of the app. ready is false when none is set up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/chat/completions": {
+      "post": {
+        "operationId": "createChatCompletion",
+        "summary": "Ask the AI of the asking app",
+        "description": "The shape of the OpenAI API. The service sets the model itself and ignores the field model. A message holds text only.",
+        "parameters": [
+          {
+            "name": "x-orgme-owner-action",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true"]
+            },
+            "description": "The owner started this request with a button or a command. The cloud AI needs it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer: one body, or with stream true the chunks as server-sent events, up to [DONE]. An error after the first chunk is an event with the field error, and [DONE] does not follow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatAnswer"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body or a value in it is wrong. The text names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The cloud AI needs the header of the owner action. The code is owner-action-missing. A service that runs alone refuses a page of another site, without a code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No AI is set up. The code is not-set-up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider failed. The code names the kind of the failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "required": ["name", "version", "contract"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["ai"]
+          },
+          "version": {
+            "type": "string"
+          },
+          "contract": {
+            "type": "integer",
+            "enum": [4]
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "A text for a person."
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "not-set-up",
+              "owner-action-missing",
+              "unreachable",
+              "rejected-key",
+              "not-found",
+              "rate-limited",
+              "provider-error",
+              "address-wrong",
+              "address-not-local",
+              "address-not-cloud",
+              "key-wrong",
+              "key-missing",
+              "key-needs-https",
+              "model-missing",
+              "settings-file"
+            ]
+          }
+        }
+      },
+      "Provider": {
+        "type": "object",
+        "required": ["provider", "baseUrl", "model", "apiKeySet"],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": ["ollama", "anthropic", "openai-compat"]
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "apiKeySet": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProviderDraft": {
+        "type": "object",
+        "required": ["provider", "model"],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": ["ollama", "anthropic", "openai-compat"]
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "Needed for each provider except anthropic. The service ignores it for anthropic."
+          },
+          "model": {
+            "type": "string"
+          },
+          "apiKey": {
+            "type": "string",
+            "nullable": true,
+            "description": "Left out: the stored key stays for the same provider and address. null: no key."
+          }
+        }
+      },
+      "CloudApps": {
+        "type": "object",
+        "required": [
+          "orgme",
+          "dashboard",
+          "emailtodisk",
+          "erechnung",
+          "ernaehrung",
+          "odisee26",
+          "reelbox"
+        ],
+        "properties": {
+          "orgme": {
+            "type": "boolean"
+          },
+          "dashboard": {
+            "type": "boolean"
+          },
+          "emailtodisk": {
+            "type": "boolean"
+          },
+          "erechnung": {
+            "type": "boolean"
+          },
+          "ernaehrung": {
+            "type": "boolean"
+          },
+          "odisee26": {
+            "type": "boolean"
+          },
+          "reelbox": {
+            "type": "boolean"
+          }
+        },
+        "description": "For each app: may it use the cloud AI."
+      },
+      "Settings": {
+        "type": "object",
+        "required": ["local", "cloud", "cloudApps"],
+        "properties": {
+          "local": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Provider"
+              }
+            ],
+            "nullable": true
+          },
+          "cloud": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Provider"
+              }
+            ],
+            "nullable": true
+          },
+          "cloudApps": {
+            "$ref": "#/components/schemas/CloudApps"
+          }
+        }
+      },
+      "SettingsDraft": {
+        "type": "object",
+        "required": ["local", "cloud", "cloudApps"],
+        "properties": {
+          "local": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProviderDraft"
+              }
+            ],
+            "nullable": true
+          },
+          "cloud": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProviderDraft"
+              }
+            ],
+            "nullable": true
+          },
+          "cloudApps": {
+            "$ref": "#/components/schemas/CloudApps"
+          }
+        }
+      },
+      "ModelsQuestion": {
+        "type": "object",
+        "required": ["place", "provider"],
+        "properties": {
+          "place": {
+            "type": "string",
+            "enum": ["local", "cloud"]
+          },
+          "provider": {
+            "type": "string",
+            "enum": ["ollama", "anthropic", "openai-compat"]
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "Needed for each provider except anthropic. The service ignores it for anthropic."
+          },
+          "apiKey": {
+            "type": "string",
+            "nullable": true,
+            "description": "Left out: the stored key stays for the same provider and address. null: no key."
+          }
+        }
+      },
+      "Models": {
+        "type": "object",
+        "required": ["models"],
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TestQuestion": {
+        "type": "object",
+        "required": ["place"],
+        "properties": {
+          "place": {
+            "type": "string",
+            "enum": ["local", "cloud"]
+          }
+        }
+      },
+      "TestAnswer": {
+        "type": "object",
+        "required": ["answer", "model", "host"],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "required": ["ready", "provider", "model", "host", "external"],
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string",
+            "enum": ["ollama", "anthropic", "openai-compat"],
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "host": {
+            "type": "string",
+            "nullable": true
+          },
+          "external": {
+            "type": "boolean",
+            "description": "True when a question leaves this machine."
+          }
+        }
+      },
+      "ToolCall": {
+        "type": "object",
+        "required": ["id", "type", "function"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["function"]
+          },
+          "function": {
+            "type": "object",
+            "required": ["name", "arguments"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "arguments": {
+                "type": "string",
+                "description": "A JSON object as text."
+              }
+            }
+          }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "required": ["role"],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["system", "developer", "user", "assistant", "tool"]
+          },
+          "content": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["type", "text"],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": ["text"]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolCall"
+            }
+          },
+          "tool_call_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatQuestion": {
+        "type": "object",
+        "required": ["messages"],
+        "properties": {
+          "messages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            }
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "stream_options": {
+            "type": "object",
+            "required": [],
+            "properties": {
+              "include_usage": {
+                "type": "boolean"
+              }
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["type", "function"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["function"]
+                },
+                "function": {
+                  "type": "object",
+                  "required": ["name"],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "parameters": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "tool_choice": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": ["auto", "none", "required"]
+              },
+              {
+                "type": "object",
+                "required": ["type", "function"],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": ["function"]
+                  },
+                  "function": {
+                    "type": "object",
+                    "required": ["name"],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "response_format": {
+            "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["text", "json_object", "json_schema"]
+              },
+              "json_schema": {
+                "type": "object",
+                "required": ["schema"],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          },
+          "stop": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "max_tokens": {
+            "type": "integer"
+          },
+          "max_completion_tokens": {
+            "type": "integer"
+          },
+          "temperature": {
+            "type": "number",
+            "description": "The service leaves it out for anthropic."
+          },
+          "top_p": {
+            "type": "number",
+            "description": "The service leaves it out for anthropic."
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "think": {
+            "type": "boolean",
+            "description": "Not in the OpenAI API. Turns the thinking of the model on or off."
+          },
+          "num_ctx": {
+            "type": "integer",
+            "description": "Not in the OpenAI API. The context size for Ollama."
+          }
+        }
+      },
+      "ChatAnswer": {
+        "type": "object",
+        "required": ["id", "object", "created", "model", "choices", "usage"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string",
+            "enum": ["chat.completion"]
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["index", "finish_reason", "message"],
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "finish_reason": {
+                  "type": "string",
+                  "enum": ["stop", "length", "tool_calls", "content_filter"]
+                },
+                "message": {
+                  "type": "object",
+                  "required": ["role", "content"],
+                  "properties": {
+                    "role": {
+                      "type": "string",
+                      "enum": ["assistant"]
+                    },
+                    "content": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "reasoning_content": {
+                      "type": "string"
+                    },
+                    "tool_calls": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ToolCall"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "usage": {
+            "type": "object",
+            "required": ["prompt_tokens", "completion_tokens", "total_tokens"],
+            "properties": {
+              "prompt_tokens": {
+                "type": "integer"
+              },
+              "completion_tokens": {
+                "type": "integer"
+              },
+              "total_tokens": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

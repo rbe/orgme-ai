@@ -1,0 +1,652 @@
+# Shared pipeline makefile. A project includes this file from the
+# installed skill and does not keep a second copy at the root.
+#     include .claude/skills/r-github-pipeline/sdlc.mk
+# The project sets
+# IMAGE, PACKAGE, and KEEP_VERSIONS before the include.
+#
+# This file includes project.mk of r-project-setup once. That file brings
+# the contract targets (setup, build, test, format, lint, coverage, and
+# the others, from the command variables), help, and the optional board
+# fragments. This file then includes the image targets of container.mk (image, image-ci,
+# publish-container). A project on a language makefile of its language
+# skill therefore keeps those targets when it switches from project.mk to
+# this file. A project does not define a contract target again. The language
+# makefile sets the command variables. The project owns the targets after the include (publish-*, run, stop).
+#
+# GNU Make 3.81, including the macOS system make. Recipes do not use the
+# one-shell option or Make 4 functions. Each recipe is one shell, joined
+# with backslashes, and does not depend on shell flags from the makefile.
+# The shell is POSIX sh. A recursive make inside a recipe uses the MAKE
+# environment variable, so `make -n` prints the recipe. `ci` is the
+# exception: it calls $(MAKE) so a dry run walks the child targets.
+#
+# version: $(shell git describe), then a strict vMAJOR.MINOR.PATCH check.
+# A nearer pre-release tag (v1.2.0-rc.1) fails the publish.
+# Cleanups: gh api --jq. The GitHub CLI runs in Podman, in the image
+# that `make gh-image` builds once from GH_BASE_IMAGE and GH_VERSION.
+# The host needs no gh and no jq. The token is GH_TOKEN or GITHUB_TOKEN
+# of the environment, on a laptop and in CI.
+# DRY_RUN=1 prints deletions and performs none.
+# A publish whose GITHUB_REF is not refs/heads/$SDLC_DEFAULT_BRANCH tags
+# the version only: publish-tags omits latest, and both cleanups exit
+# without deleting. A missing GHCR package (HTTP 404) deletes nothing.
+# The two cleanups run at any time, with or without DRY_RUN=1, and need
+# no git tag and no GITHUB_RUN_NUMBER. The kept version is PUBLISHED_TAG,
+# else the content of build/publish-version.txt, else the newest rolling
+# version (MAJOR.MINOR.PATCH-run) by created_at of the list from GitHub.
+# A given tag that is not exactly one version in that list stops the
+# cleanup, and the message names where the tag came from. A list with no
+# rolling version deletes nothing and exits 0.
+# The former kept is the next-lower run on that MAJOR.MINOR.PATCH line.
+# A version that still wears latest, or any tag that is not
+# MAJOR.MINOR.PATCH-<run>, is not deleted.
+#
+# Set before the include:
+#   IMAGE            ghcr.io/owner/name, no tag
+#   PACKAGE          GitHub owner/name. Defaults to GITHUB_REPOSITORY, else
+#                    OWNER/NAME from the remote origin.
+#   KEEP_VERSIONS    versions to keep, counting the one just published.
+#                    Default 2 (published + one former).
+#   SDLC_CI          targets `ci` runs. Default includes editorconfig,
+#                    format, lint, test, integration, and coverage, and
+#                    docs when RENDER_DOCS is 1.
+#   HELP_LEAD        first line of `make help`
+#   GH_VERSION       the GitHub CLI release in the image
+#   GH_BASE_IMAGE    the base of that image
+#   GH_IMAGE         the local name of that image
+#   GH_KEYRING_SERVICE  the keyring service of the token that gh-token reads
+#
+# The CI result and pull request targets run the GitHub CLI in that
+# image. The image has no Git, so a recipe reads Git on the host. The
+# pull request targets call `gh api` with REST routes only, because the
+# GraphQL API is not open in every network. owner/name is GH_REPO,
+# which is OWNER/NAME. A command-line variable sets one run:
+#   SHA              ci-status reads this commit. Default: HEAD.
+#   WAIT=1           ci-status waits for the run to end.
+#                    pull-request-merge waits for the checks to end.
+#   TITLE, BODY      the pull request text. Default: the last commit
+#                    subject and the subjects of the commits on the branch.
+#   CI_WAIT_SECONDS  seconds between two polls of ci-status. Default 15.
+#   CI_WAIT_TRIES    polls before ci-status stops waiting. Default 240.
+#   CI_BEFORE        ci-scope compares HEAD with this commit. The workflow
+#                    sets it to github.event.before. Empty or all zeros:
+#                    the merge base with origin/DEFAULT_BRANCH.
+#   CI_BOARD_FILES   the board files that ci-scope counts. A path that
+#                    ends in / is a directory. The default is the files
+#                    that the close of a task changes: BOARD_FILES of tools.mk.
+
+ifndef SDLC_MK
+SDLC_MK := 1
+
+SDLC_MK_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
+# The help lead and the two note lines are set before project.mk, which
+# owns the help target. HELP_LEAD and HELP_NOTES are read when help runs.
+HELP_LEAD ?= The Makefile is the interface. A laptop and CI run the same targets.
+HELP_NOTES ?= printf '%s\n' "make ci runs $(SDLC_CI). It does not publish." "Podman is the only container engine."
+include $(SDLC_MK_DIR)../r-project-setup/project.mk
+include $(SDLC_MK_DIR)container.mk
+
+# Recipes call ${MAKE} from the shell. Make does not export this variable
+# unless asked, and a recipe that writes $(MAKE) is executed even by make -n.
+export MAKE
+
+KEEP_VERSIONS ?= 2
+PACKAGE ?= $(or $(GITHUB_REPOSITORY),$(if $(OWNER),$(OWNER)/$(NAME)))
+# docs is a default target only when the project renders docs. The
+# ?= value is expanded when it is read, after the project set RENDER_DOCS.
+SDLC_CI ?= setup build editorconfig format lint test integration coverage $(if $(filter 1,$(RENDER_DOCS)),docs )report
+
+# gh.mk holds GH, the GitHub CLI in Podman, the targets gh-image and
+# pull-request, GH_REPO, SDLC_GH_REPO, and SDLC_BRANCH.
+include $(SDLC_MK_DIR)gh.mk
+CI_WAIT_SECONDS ?= 15
+CI_WAIT_TRIES ?= 240
+CI_BOARD_FILES ?= $(BOARD_FILES)
+
+# The GitHub login of this machine sits in the keyring of the host, which
+# a container cannot read. gh of the host saves it there under the service
+# GH_KEYRING_SERVICE. gh-token reads it with security (the macOS Keychain)
+# or secret-tool (the Secret Service of Linux), so the host needs no gh.
+# GH_TOKEN_FROM_KEYRING, as the first line of a recipe, exports that token
+# as GH_TOKEN when GH_TOKEN is empty. A container then gets it with
+# -e GH_TOKEN by name: the value is in no file, no volume, and no argument.
+# podman inspect shows it while the container runs.
+GH_KEYRING_SERVICE ?= gh:github.com
+# Sets raw to the token of the keyring, or to an empty text. gh saves a
+# token as go-keyring-base64:<base64> or as plain text. The launcher holds
+# this text too, so it is valid in bash 3.2 in POSIX mode.
+GH_KEYRING_READ = raw=$$(security find-generic-password -s '$(GH_KEYRING_SERVICE)' -w 2>/dev/null || secret-tool lookup service '$(GH_KEYRING_SERVICE)' 2>/dev/null || true); \
+	case "$$raw" in go-keyring-base64:*) raw=$$(printf '%s' "$${raw\#go-keyring-base64:}" | base64 -d) ;; esac
+GH_TOKEN_FROM_KEYRING = if [ -z "$${GH_TOKEN:-}" ]; then \
+	GH_TOKEN=$$($(THIS_MAKE) -s --no-print-directory gh-token) || exit 1; fi; \
+	export GH_TOKEN
+
+# GH_TOKEN_LAUNCH is the same step for the launcher of make install
+# (LAUNCH_PREPARE of container.mk): the launcher runs on the host without
+# make, so it reads the keyring itself. A project sets
+#   LAUNCH_PREPARE = $(GH_TOKEN_LAUNCH)
+#   LAUNCH_ARGS = -e GH_TOKEN
+# When the keyring has no token, GH_TOKEN stays empty.
+GH_TOKEN_LAUNCH = if [ -z "$${GH_TOKEN:-}" ]; then \
+	$(GH_KEYRING_READ); GH_TOKEN=$$raw; fi; export GH_TOKEN
+
+# Nearest ancestor tag whose name starts with v and a digit. Empty when
+# none exists. version rejects anything that is not vMAJOR.MINOR.PATCH.
+GIT_DESCRIBE = git describe --tags --abbrev=0 --match 'v[0-9]*'
+GIT_TAG = $(shell $(GIT_DESCRIBE) 2>/dev/null)
+
+# THIS_MAKE comes from tools.mk of r-project-setup.
+
+# setup, build, test, and the publish targets are phony here so a build/
+# directory cannot satisfy the build target.
+.PHONY: help version check-tag ci report setup build test docs publish-tags \
+	publish-container image run stop clean gh-token gh-login \
+	ci-status ci-log ci-scope pull-request-merge skills-update-ci skills-merge-ci workflow-sync \
+	cleanup-container-versions cleanup-actions-artifacts
+
+# $(call SDLC_LOG,job,goal) is the old name of LOG_RUN of contract.mk. A
+# project Makefile may still use it.
+SDLC_LOG = $(call LOG_RUN,$(1),$(2))
+
+# Expanded inside a cleanup recipe. Reads PUBLISHED_TAG, then
+# build/publish-version.txt, else the tag is empty. It never calls
+# `version`, so it needs no git tag and no GITHUB_RUN_NUMBER. Result is
+# the shell variables tag and tag_from. An empty tag makes the recipe
+# take the newest rolling version of the list from GitHub.
+define SDLC_TAG
+tag="$(PUBLISHED_TAG)"; tag_from=PUBLISHED_TAG; \
+if [ -z "$$tag" ] && [ -f build/publish-version.txt ]; then tag=$$(cat build/publish-version.txt); tag_from=build/publish-version.txt; fi; \
+if [ -n "$$tag" ]; then printf '%s\n' "$$tag" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-[1-9][0-9]*$$' \
+  || { echo "Publish tag '$$tag' from $$tag_from is not MAJOR.MINOR.PATCH-run. Refusing to delete." >&2; exit 1; }; fi
+endef
+
+# Sets on_default=1 when this publish moves latest and may delete old versions.
+# No GITHUB_REF (a laptop) does. CI does only when GITHUB_REF is
+# refs/heads/$SDLC_DEFAULT_BRANCH. The workflow sets that from
+# github.event.repository.default_branch. Any other ref tags the version
+# only: no latest, and cleanup exits without deleting.
+define SDLC_ON_DEFAULT
+ref="$${GITHUB_REF:-}"; def="$${SDLC_DEFAULT_BRANCH:-}"; \
+if [ -z "$$ref" ]; then on_default=1; \
+elif [ -n "$$def" ] && [ "$$ref" = "refs/heads/$$def" ]; then on_default=1; \
+else on_default=0; fi
+endef
+
+# Sets $1, $2, ... to the tab-separated fields of $row. No field may be
+# empty, because a tab in IFS joins empty fields. Needs tab.
+define SDLC_SPLIT_ROW
+set -f; old_ifs=$$IFS; IFS=$$tab; set -- $$row; IFS=$$old_ifs; set +f
+endef
+
+# Sets total, pending, and failed: the number of check runs of the commit
+# $sha in $repo, those not completed, and those completed with a result
+# other than success, skipped, or neutral. Only the newest run of each
+# check name counts, so a new run replaces a failed run of the same job.
+# Needs $repo, $sha, and tab.
+define SDLC_CHECK_COUNTS
+raw=$$($(GH) api --paginate "repos/$$repo/commits/$$sha/check-runs?per_page=100" --jq '.check_runs[] | [.name, (.started_at // ""), .status, (.conclusion // "")] | @tsv'); \
+counts=$$(printf '%s\n' "$$raw" | sort -t "$$tab" -k1,1 -k2,2r | awk -F "$$tab" 'NF && !seen[$$1]++ { t++; if ($$3 != "completed") p++; else if ($$4 != "success" && $$4 != "skipped" && $$4 != "neutral") f++ } END { print t + 0, p + 0, f + 0 }'); \
+set -- $$counts; total=$$1; pending=$$2; failed=$$3
+endef
+
+# help-group: Delivery
+publish-tags: ## Print tags to push. latest only on the default branch
+	@set -eu; \
+	tag=$$($(THIS_MAKE) -s --no-print-directory version); \
+	printf '%s\n' "$$tag"; \
+	$(SDLC_ON_DEFAULT); \
+	if [ "$$on_default" -eq 1 ]; then printf '%s\n' latest; fi
+
+# help-group: Tools
+gh-token: ## Print the GitHub token of the host keyring (GH_KEYRING_SERVICE). The host needs no gh
+	@set -eu; \
+	if ! command -v security >/dev/null 2>&1 && ! command -v secret-tool >/dev/null 2>&1; then \
+	  echo "gh-token: no keyring tool. macOS has security, Linux needs secret-tool." >&2; exit 1; \
+	fi; \
+	$(GH_KEYRING_READ); \
+	if [ -z "$$raw" ]; then echo "gh-token: no token under $(GH_KEYRING_SERVICE). Run: make gh-login" >&2; exit 1; fi; \
+	printf '%s\n' "$$raw"
+
+# security reads the token at its own prompt, and secret-tool reads it from
+# stdin, so the token is never an argument of a command.
+gh-login: ## Save a GitHub token that you paste in the host keyring (GH_KEYRING_SERVICE). The host needs no gh
+	@set -eu; \
+	echo "Create a token on https://github.com/settings/tokens, then paste it at the prompt." >&2; \
+	if command -v security >/dev/null 2>&1; then \
+	  security add-generic-password -U -s '$(GH_KEYRING_SERVICE)' -a '' -l '$(GH_KEYRING_SERVICE)' -w; \
+	elif command -v secret-tool >/dev/null 2>&1; then \
+	  secret-tool store --label='$(GH_KEYRING_SERVICE)' service '$(GH_KEYRING_SERVICE)' username ''; \
+	else \
+	  echo "gh-login: no keyring tool. macOS has security, Linux needs secret-tool." >&2; exit 1; \
+	fi
+
+# help-group: Delivery
+ci-status: ## Print the CI result of HEAD (SHA=<sha>). WAIT=1 waits for the end. Fails unless the run passed
+	@set -eu; \
+	$(SDLC_GH_REPO); \
+	sha="$${SHA:-}"; \
+	if [ -z "$$sha" ]; then sha=$$(git rev-parse HEAD); fi; \
+	$(THIS_MAKE) --no-print-directory gh-image; \
+	tab=$$(printf '\t'); tries=0; \
+	while :; do \
+	  row=$$($(GH) run list -R "$$repo" --commit "$$sha" --limit 1 --json workflowName,status,conclusion,url --jq '.[] | [.workflowName, .status, (.conclusion // ""), .url] | @tsv'); \
+	  name=$$(printf '%s\n' "$$row" | awk -F "$$tab" '{ print $$1 }'); \
+	  state=$$(printf '%s\n' "$$row" | awk -F "$$tab" '{ print $$2 }'); \
+	  result=$$(printf '%s\n' "$$row" | awk -F "$$tab" '{ print $$3 }'); \
+	  url=$$(printf '%s\n' "$$row" | awk -F "$$tab" '{ print $$4 }'); \
+	  if [ "$$state" = completed ] || [ "$${WAIT:-}" != 1 ]; then break; fi; \
+	  tries=$$((tries + 1)); \
+	  if [ "$$tries" -ge "$(CI_WAIT_TRIES)" ]; then break; fi; \
+	  sleep "$(CI_WAIT_SECONDS)"; \
+	done; \
+	if [ -z "$$state" ]; then echo "ci-status: no CI run for commit $$sha." >&2; exit 1; fi; \
+	if [ "$$state" != completed ]; then echo "ci-status: $$name is $$state for commit $$sha. It is not finished. $$url" >&2; exit 1; fi; \
+	echo "ci-status: $$name $$result for commit $$sha. $$url"; \
+	if [ "$$result" != success ]; then echo "ci-status: make ci-log SHA=$$sha writes the logs of the failed jobs to build/logs/." >&2; exit 1; fi
+
+# Keeps the output of the Make steps of a GitHub job log. It removes the
+# time stamps, the header of each step (command, shell:, env:), the steps
+# of actions, and the post-job cleanup after "Post job cleanup.".
+define CI_LOG_FILTER
+{ sub(/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9:.]*Z /, "") }
+/^Post job cleanup\./ { exit }
+/^##\[group\]Run / { keep = ($$0 ~ /^##\[group\]Run make /); head = 1; if (keep) { sub(/^##\[group\]/, "== "); print }; next }
+head && /^##\[endgroup\]/ { head = 0; next }
+head { next }
+keep { print }
+endef
+export CI_LOG_FILTER
+
+ci-log: ## Write the log of each failed job of the CI run of HEAD (SHA=<sha> or RUN=<id>) to build/logs/ci-<job>.log without GitHub lines, and print its last 40 lines
+	@set -eu; \
+	$(SDLC_GH_REPO); \
+	$(THIS_MAKE) --no-print-directory gh-image; \
+	run="$${RUN:-}"; \
+	if [ -z "$$run" ]; then \
+	  sha="$${SHA:-}"; \
+	  if [ -z "$$sha" ]; then sha=$$(git rev-parse HEAD); fi; \
+	  run=$$($(GH) api "repos/$$repo/actions/runs?head_sha=$$sha&per_page=1" --jq '.workflow_runs[0].id // empty'); \
+	fi; \
+	if [ -z "$$run" ]; then echo "ci-log: no CI run for this commit." >&2; exit 1; fi; \
+	mkdir -p build/logs; \
+	$(GH) api "repos/$$repo/actions/runs/$$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure") | "\(.id) \(.name)"' > build/logs/ci-jobs.txt; \
+	if [ ! -s build/logs/ci-jobs.txt ]; then echo "ci-log: run $$run has no failed job."; exit 0; fi; \
+	while read -r id name; do \
+	  file="build/logs/ci-$$(printf '%s' "$$name" | tr -c 'A-Za-z0-9_.-' '-').log"; \
+	  $(GH) api "repos/$$repo/actions/jobs/$$id/logs" | awk "$$CI_LOG_FILTER" > "$$file"; \
+	  echo "ci-log: job $$name failed. Log: $$file ($$(wc -l < "$$file" | tr -d ' ') lines). Its last 40 lines:"; \
+	  tail -n 40 "$$file"; \
+	done < build/logs/ci-jobs.txt
+
+ci-scope: ## Match CI: print board-only=true when the push changes only board files and the CI run of its base passed, and docs=true when the project renders docs
+	@set -eu; \
+	mkdir -p build/logs build/summaries; \
+	scope=false; base="$${CI_BEFORE:-}"; \
+	case "$$base" in *[!0]*) ;; *) base="" ;; esac; \
+	if [ -z "$$base" ]; then base=$$(git merge-base HEAD "origin/$(DEFAULT_BRANCH)" 2>/dev/null || true); fi; \
+	if [ "$${GITHUB_EVENT_NAME:-push}" != push ]; then \
+	  reason="the event is $${GITHUB_EVENT_NAME}, not push"; \
+	elif [ -z "$$base" ] || ! git cat-file -e "$$base^{commit}" 2>/dev/null; then \
+	  reason="the base commit is not in the clone"; \
+	else \
+	  other=$$(git diff --name-only "$$base" HEAD | while IFS= read -r file; do \
+	    board=0; \
+	    for path in $(CI_BOARD_FILES); do \
+	      case "$$path" in */) case "$$file" in "$$path"*) board=1 ;; esac ;; *) if [ "$$file" = "$$path" ]; then board=1; fi ;; esac; \
+	    done; \
+	    if [ "$$board" = 0 ]; then printf '%s\n' "$$file"; fi; \
+	  done); \
+	  if [ -n "$$other" ]; then \
+	    reason="the push changes $$(printf '%s\n' "$$other" | head -n 1), which is not a board file"; \
+	  elif ! $(THIS_MAKE) --no-print-directory ci-status SHA="$$base"; then \
+	    reason="the CI run of the base commit $$base did not pass"; \
+	  else \
+	    scope=true; reason="the push changes only board files since $$base, and the CI run of that commit passed"; \
+	  fi; \
+	fi; \
+	if [ "$$scope" = true ]; then line="ci-scope: setup, build, and test skip, because $$reason."; \
+	else line="ci-scope: setup, build, and test run, because $$reason."; fi; \
+	echo "$$line" | tee build/logs/ci-scope.log; \
+	printf '# ci-scope\n\n%s\n' "$$line" > build/summaries/ci-scope.md; \
+	echo "board-only=$$scope"; \
+	docs=false; if [ "$(RENDER_DOCS)" = 1 ]; then docs=true; fi; echo "docs=$$docs"; \
+	if [ -n "$${GITHUB_OUTPUT:-}" ]; then printf 'board-only=%s\ndocs=%s\n' "$$scope" "$$docs" >> "$$GITHUB_OUTPUT"; fi
+
+pull-request-merge: ## Merge the pull request of this branch when its checks passed. WAIT=1 waits for the checks
+	@set -eu; \
+	$(SDLC_GH_REPO); \
+	$(SDLC_BRANCH); \
+	$(THIS_MAKE) --no-print-directory gh-image; \
+	tab=$$(printf '\t'); tries=0; \
+	row=$$($(call SDLC_OPEN_PULL,$(DEFAULT_BRANCH)) --jq '.[0] | select(. != null) | [(.number | tostring), .head.sha] | @tsv'); \
+	$(SDLC_SPLIT_ROW); number=$${1:-}; sha=$${2:-}; \
+	if [ -z "$$number" ]; then echo "pull-request-merge: no open pull request from $$branch. Run make pull-request first." >&2; exit 1; fi; \
+	while :; do \
+	  $(SDLC_CHECK_COUNTS); \
+	  if [ "$$failed" -gt 0 ] || [ "$$pending" -eq 0 ] || [ "$${WAIT:-}" != 1 ]; then break; fi; \
+	  tries=$$((tries + 1)); \
+	  if [ "$$tries" -ge "$(CI_WAIT_TRIES)" ]; then break; fi; \
+	  sleep "$(CI_WAIT_SECONDS)"; \
+	done; \
+	if [ "$$total" -eq 0 ]; then echo "pull-request-merge: pull request $$number has no checks. Nothing merged." >&2; exit 1; fi; \
+	if [ "$$failed" -gt 0 ] || [ "$$pending" -gt 0 ]; then echo "pull-request-merge: the checks of pull request $$number did not pass. Nothing merged." >&2; exit 1; fi; \
+	$(GH) api -X PUT "repos/$$repo/pulls/$$number/merge" -f merge_method=merge -f sha="$$sha" --jq .message
+
+# skills-update-ci is the nightly update of the skills (R-175, R-183). It
+# opens a pull request for a new tag. It merges nothing: skills-merge-ci
+# does that. references/makefile.md of this skill states the rules in full.
+# help-group: Delivery
+skills-update-ci: ## Match CI: open a RalfSkills update pull request for a new tag, unless one is open
+	@set -eu; \
+	def="$${SDLC_DEFAULT_BRANCH:-$(DEFAULT_BRANCH)}"; \
+	current=$$(git rev-parse --abbrev-ref HEAD); \
+	if [ "$$current" != "$$def" ]; then echo "skills-update-ci: the branch is '$$current'. The target runs on the default branch $$def only. Nothing changed."; exit 0; fi; \
+	$(SDLC_GH_REPO); \
+	$(THIS_MAKE) --no-print-directory gh-image; \
+	open=$$($(GH) api "repos/$$repo/pulls?state=open&per_page=100" --jq '[.[] | select(.head.ref | startswith("ralfskills-v"))] | .[0].html_url // empty'); \
+	if [ -n "$$open" ]; then echo "skills-update-ci: $$open is open. It merges at the end of its own CI run, or it waits for a human. Nothing changed."; exit 0; fi; \
+	$(SKILLS_UPDATE_OPEN)
+
+# skills-merge-ci is the only merge of an update pull request. It runs in
+# the job skills-merge, at the end of the CI run of a branch
+# ralfskills-vX.Y.Z (R-2026-12-14-2n9). JOB_RESULTS holds the results of
+# the jobs before it, separated by spaces, so the target asks GitHub for no
+# check runs. It merges only the commit that this run tested (GITHUB_SHA).
+# help-group: Delivery
+skills-merge-ci: ## Match CI: merge the RalfSkills update pull request of this branch when the jobs of its run passed
+	@set -eu; \
+	stay() { echo "skills-merge-ci: $$1 Nothing merged."; exit 0; }; \
+	def="$${SDLC_DEFAULT_BRANCH:-$(DEFAULT_BRANCH)}"; \
+	branch="$${GITHUB_REF_NAME:-$$(git rev-parse --abbrev-ref HEAD)}"; \
+	sha="$${GITHUB_SHA:-$$(git rev-parse HEAD)}"; \
+	case "$$branch" in ralfskills-v*) ;; *) stay "the branch '$$branch' is no RalfSkills update branch." ;; esac; \
+	if [ "$${SKILLS_AUTO_MERGE:-}" = false ]; then stay "$$branch waits for a human, because SKILLS_AUTO_MERGE is false."; fi; \
+	if [ -z "$${JOB_RESULTS:-}" ]; then stay "JOB_RESULTS is empty, so the workflow is older than the skills. Run make workflow-sync."; fi; \
+	for result in $$JOB_RESULTS; do \
+	  case "$$result" in success|skipped) ;; *) stay "a job of this run ended with $$result, so $$branch waits for a human." ;; esac; \
+	done; \
+	$(SDLC_GH_REPO); \
+	$(THIS_MAKE) --no-print-directory gh-image; \
+	tab=$$(printf '\t'); \
+	row=$$($(call SDLC_OPEN_PULL,$$def) --jq '.[0] | select(. != null) | [(.number | tostring), ((.body // "") | contains("workflow-sync: pending") | tostring)] | @tsv'); \
+	if [ -z "$$row" ]; then stay "no open pull request from $$branch."; fi; \
+	$(SDLC_SPLIT_ROW); number=$$1; \
+	if [ "$$2" = true ]; then stay "pull request $$number waits for a human, because its workflow files need make workflow-sync."; fi; \
+	$(GH) api -X PUT "repos/$$repo/pulls/$$number/merge" -f merge_method=merge -f sha="$$sha" --jq .message; \
+	$(call SKILLS_UPDATE_START_CI,$$def,merged pull request $$number ($$branch))
+
+# $(call SKILLS_UPDATE_START_CI,ref,what). A push or a merge made with
+# SKILLS_TOKEN starts a normal CI run. One made with the token of the
+# workflow starts none, so then the target dispatches ci.yml on ref with
+# the job report. Needs $repo.
+define SKILLS_UPDATE_START_CI
+if [ "$${SKILLS_TOKEN_SET:-}" = true ]; then \
+  echo "$@: $(2). The push or merge with SKILLS_TOKEN starts CI on $(1)."; \
+else \
+  $(GH) api -X POST "repos/$$repo/actions/workflows/ci.yml/dispatches" -f ref="$(1)" -f 'inputs[job]=report'; \
+  echo "$@: $(2) and started CI on $(1)."; \
+fi
+endef
+
+# Runs skills-bump. A new tag gets the branch ralfskills-vX.Y.Z,
+# workflow-sync, a commit, and a pull request. The commit holds the
+# workflow files only with SKILLS_TOKEN, because GitHub refuses a push of
+# .github/workflows with the token of the workflow. Else the target
+# restores them, and the body says `workflow-sync: pending`.
+define SKILLS_UPDATE_OPEN
+before=$$($(SKILLS_PINNED_REF)); \
+$(THIS_MAKE) --no-print-directory skills-bump; \
+after=$$($(SKILLS_PINNED_REF)); \
+if [ "$$before" = "$$after" ]; then exit 0; fi; \
+branch="ralfskills-$$after"; \
+git checkout -b "$$branch"; \
+$(THIS_MAKE) --no-print-directory workflow-sync; \
+body="The pin of rbe/ralfskills in apm.yml moved from $$before to $$after. make skills-update-ci opened this pull request. It merges at the end of its CI run when every job passed, unless the repository variable SKILLS_AUTO_MERGE is false."; \
+paths=""; for p in apm.yml apm.lock.yaml .claude; do if [ -e "$$p" ]; then paths="$$paths $$p"; fi; done; \
+if [ -n "$$(git status --porcelain -- .github/workflows)" ] && [ "$${SKILLS_TOKEN_SET:-}" != true ]; then \
+  git checkout -- .github/workflows; \
+  body=$$(printf '%s\n\nworkflow-sync: pending\n\nThe template of the workflow changed, and the repository secret SKILLS_TOKEN is not set. A human runs make workflow-sync on this branch and pushes.' "$$body"); \
+elif [ -d .github/workflows ]; then paths="$$paths .github/workflows"; fi; \
+git add -A -- $$paths; \
+git -c user.name='$(BOT_NAME)' -c user.email='$(BOT_EMAIL)' commit -q -m "Update RalfSkills to $$after" -m "The pin of rbe/ralfskills in apm.yml moved from $$before to $$after."; \
+git push --force origin "$$branch"; \
+$(GH) api -X POST "repos/$$repo/pulls" -f title="Update RalfSkills to $$after" -f head="$$branch" -f base="$$def" -f body="$$body" --jq .html_url; \
+$(call SKILLS_UPDATE_START_CI,$$branch,opened the pull request for $$after)
+endef
+
+# The workflow files of a project are copies of the templates. A project
+# file that does not exist stays absent.
+# help-group: Delivery
+workflow-sync: ## Copy the workflow templates to .github/workflows, for each file that exists there
+	@set -eu; \
+	for name in ci.yml publish-client.yml; do \
+	  file=".github/workflows/$$name"; \
+	  tpl="$(SDLC_MK_DIR)templates/$$name"; \
+	  if [ ! -f "$$file" ]; then continue; fi; \
+	  if cmp -s "$$tpl" "$$file"; then echo "workflow-sync: $$file is equal to its template."; continue; fi; \
+	  cp "$$tpl" "$$file"; \
+	  echo "workflow-sync: $$file is now a copy of its template."; \
+	done
+
+version: ## Print MAJOR.MINOR.PATCH-run. PRINT=tag prints the vX.Y.Z tag
+	@set -eu; \
+	tag="$(GIT_TAG)"; \
+	if [ -z "$$tag" ] && [ "$$(git rev-parse --is-shallow-repository 2>/dev/null || printf '%s' false)" = true ]; then \
+	  GIT_TERMINAL_PROMPT=0 git fetch --quiet --force --tags origin >&2 || true; \
+	  tag="$$($(GIT_DESCRIBE) 2>/dev/null || true)"; \
+	fi; \
+	printf '%s\n' "$$tag" | grep -Eq '$(SEMVER_RE)' \
+	  || { echo "No strict vMAJOR.MINOR.PATCH tag is nearest to HEAD (got '$${tag:-none}'). Refusing to invent a version." >&2; exit 1; }; \
+	if [ "$(PRINT)" = tag ]; then printf '%s\n' "$$tag"; exit 0; fi; \
+	printf '%s\n' "$(GITHUB_RUN_NUMBER)" | grep -Eq '^[1-9][0-9]*$$' \
+	  || { echo "GITHUB_RUN_NUMBER must be a positive integer. Refusing to invent a build number." >&2; exit 1; }; \
+	printf '%s-%s\n' "$${tag#v}" "$(GITHUB_RUN_NUMBER)"
+
+check-tag: ## Fail when TAG is not a new vMAJOR.MINOR.PATCH at the tip of the default branch. Run it before the tag is pushed
+	@set -eu; \
+	tag="$${TAG:-}"; \
+	if [ -z "$$tag" ]; then echo "check-tag: set TAG=vMAJOR.MINOR.PATCH." >&2; exit 1; fi; \
+	printf '%s\n' "$$tag" | grep -Eq '$(SEMVER_RE)' \
+	  || { echo "check-tag: '$$tag' is not vMAJOR.MINOR.PATCH." >&2; exit 1; }; \
+	pushed="$${PUSHED:-}"; \
+	strict=$$(git tag -l 'v[0-9]*' | grep -E '$(SEMVER_RE)' || true); \
+	if printf '%s\n' "$$strict" | grep -qx "$$tag"; then \
+	  if [ -z "$$pushed" ] || [ "$$(git rev-parse "$$tag^{commit}")" != "$$(git rev-parse "$$pushed^{commit}")" ]; then echo "check-tag: the tag $$tag exists." >&2; exit 1; fi; \
+	fi; \
+	newest=$$(printf '%s\n%s\n' "$$strict" "$$tag" | grep . | sed 's/^v//' | $(SEMVER_MAX)); \
+	if [ "v$$newest" != "$$tag" ]; then echo "check-tag: $$tag is not newer than v$$newest." >&2; exit 1; fi; \
+	tip=$$(git rev-parse -q --verify "origin/$(DEFAULT_BRANCH)" || git rev-parse -q --verify "$(DEFAULT_BRANCH)" || true); \
+	if [ -n "$$pushed" ]; then \
+	  if [ -z "$$tip" ] || [ "$$(git rev-parse "$$pushed^{commit}")" != "$$tip" ]; then \
+	    echo "check-tag: the tag $$tag does not point to the tip of $(DEFAULT_BRANCH)." >&2; exit 1; \
+	  fi; \
+	else \
+	  branch=$$(git rev-parse --abbrev-ref HEAD); \
+	  if [ "$$branch" != "$(DEFAULT_BRANCH)" ] || [ -z "$$tip" ] || [ "$$(git rev-parse HEAD)" != "$$tip" ]; then \
+	    echo "check-tag: check out the tip of $(DEFAULT_BRANCH) before the tag. HEAD is on '$$branch'." >&2; exit 1; \
+	  fi; \
+	fi; \
+	printf '%s\n' "check-tag: $$tag is a new tag at the tip of $(DEFAULT_BRANCH)."
+
+# help-group: Gates
+ci: ## Run the local CI targets, in order. Does not publish
+	@set -eu; NEEDS=""; export NEEDS; for t in $(SDLC_CI); do \
+	  $(MAKE) --no-print-directory "$$t"; \
+	  NEEDS=$$(printf '%s\n"%s": {\n"result": "success"' "$$NEEDS" "$$t"); \
+	done
+
+# help-group: Delivery
+# NEEDS is toJSON(needs) of the workflow: one object for each job, with its
+# result on a line of its own. make ci writes the same lines.
+report: ## Match CI: write build/report/index.md from logs, summaries, and job results
+	@set -eu; \
+	mkdir -p build/logs build/summaries build/report; \
+	out=build/report; \
+	rm -rf "$$out"; \
+	mkdir -p "$$out/jobs/local"; \
+	if [ -d build/inputs ]; then cp -R build/inputs/. "$$out/jobs/"; fi; \
+	for d in logs summaries test-results coverage reports; do \
+	  if [ -d "build/$$d" ]; then cp -R "build/$$d" "$$out/jobs/local/$$d"; fi; \
+	done; \
+	rm -f "$$out/jobs/local/logs/report.log"; \
+	ref="$${GITHUB_REF:-}"; \
+	if [ -z "$$ref" ]; then ref="$$(git rev-parse --abbrev-ref HEAD 2>/dev/null || printf '%s' unknown)"; fi; \
+	sha="$${GITHUB_SHA:-}"; \
+	if [ -z "$$sha" ]; then sha="$$(git rev-parse HEAD 2>/dev/null || printf '%s' unknown)"; fi; \
+	{ \
+	  echo "# Pipeline report"; \
+	  echo; \
+	  echo "| | |"; \
+	  echo "| --- | --- |"; \
+	  echo "| Repository | $${GITHUB_REPOSITORY:-$(PACKAGE)} |"; \
+	  echo "| Ref | $$ref |"; \
+	  echo "| Commit | $$sha |"; \
+	  echo "| Event | $${GITHUB_EVENT_NAME:-local} |"; \
+	  echo "| Selected job | $${DISPATCH_JOB:-none} |"; \
+	  echo "| Run | $${GITHUB_RUN_NUMBER:-local} |"; \
+	  echo; \
+	  echo "## Jobs"; \
+	  echo; \
+	  echo "| Job | Result |"; \
+	  echo "| --- | --- |"; \
+	  if [ -z "$${NEEDS:-}" ]; then echo "| all | not recorded |"; fi; \
+	  printf '%s\n' "$${NEEDS:-}" | awk -F '"' '/^ *"[a-z-]+": *[{]/ && $$2 != "outputs" { job = $$2 } /^ *"result": / { printf "| %s | %s |\n", job, $$4 }'; \
+	  echo; \
+	  find "$$out/jobs" -type f -name '*.md' | sort | while IFS= read -r f; do \
+	    sed 's/^# /## /' "$$f"; \
+	    echo; \
+	  done; \
+	  echo "## Files"; \
+	  echo; \
+	  find "$$out/jobs" -type f | sed "s|^$$out/||" | sort | sed 's/^/- /'; \
+	} > "$$out/index.md"; \
+	if [ -n "$${GITHUB_STEP_SUMMARY:-}" ]; then cat "$$out/index.md" >> "$$GITHUB_STEP_SUMMARY"; fi; \
+	test -s "$$out/index.md"; \
+	echo "Wrote $$out/index.md" | tee build/logs/report.log; \
+	printf '# report\n\nWrote %s\n' "$$out/index.md" > build/summaries/report.md
+
+cleanup-container-versions: ## Match CI: on the default branch, keep this run and the next-lower run
+	@set -eu; \
+	mkdir -p build/logs build/summaries; \
+	status=failed; kept=0; deleted=0; reason="cleanup did not finish"; \
+	finish() { printf '# cleanup-container-versions\n\nStatus: %s\nKept: %s\nDeleted: %s\n\n%s\n' "$$status" "$$kept" "$$deleted" "$$reason" > build/summaries/cleanup-container-versions.md; printf 'status=%s\nkept=%s\ndeleted=%s\nreason=%s\n' "$$status" "$$kept" "$$deleted" "$$reason"; }; \
+	trap finish EXIT; \
+	$(SDLC_ON_DEFAULT); \
+	if [ "$$on_default" -eq 0 ]; then status=kept; reason="Ref is not the default branch. Tagged the version only. Nothing deleted."; exit 0; fi; \
+	$(SDLC_TAG); \
+	$(THIS_MAKE) --no-print-directory gh-image; \
+	image="$(IMAGE)"; \
+	case "$$image" in \
+	  ghcr.io/*/*) ;; \
+	  *) reason="IMAGE must be ghcr.io/owner/name, with no tag."; echo "$$reason" >&2; exit 1 ;; \
+	esac; \
+	rest=$${image#ghcr.io/}; \
+	owner=$${rest%%/*}; \
+	name=$${rest#*/}; \
+	name=$$(printf '%s' "$$name" | sed 's|/|%2F|g'); \
+	kind=$$($(GH) api "users/$$owner" --jq .type); \
+	case "$$kind" in \
+	  Organization) base="orgs/$$owner/packages/container/$$name" ;; \
+	  *) base="users/$$owner/packages/container/$$name" ;; \
+	esac; \
+	tab=$$(printf '\t'); \
+	err=build/logs/cleanup-container-versions.gh-err; code=0; \
+	versions=$$($(GH) api --paginate "$$base/versions?per_page=100" --jq '.[] | [(.id|tostring), .created_at, ((.metadata.container.tags // []) | join(","))] | @tsv' 2>"$$err") || code=$$?; \
+	if [ "$$code" -ne 0 ]; then \
+	  if grep -q 404 "$$err"; then versions=""; \
+	  else cat "$$err" >&2; reason="Could not list package versions."; exit 1; fi; \
+	fi; \
+	if [ -z "$$versions" ]; then status=kept; reason="No package versions. A missing GHCR package (HTTP 404) is an empty list. Nothing deleted."; exit 0; fi; \
+	code=0; \
+	plan=$$(printf '%s\n' "$$versions" | awk -F "$$tab" -v tag="$$tag" -v keep="$(KEEP_VERSIONS)" ' \
+	  function rolling(t) { return t ~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-[1-9][0-9]*$$/ } \
+	  function runof(t) { sub(/^.*-/, "", t); return t + 0 } \
+	  NF < 2 { next } \
+	  { n++; id[n] = $$1; created[n] = $$2 ""; protected[n] = 0; nt[n] = split($$3, parts, ","); \
+	    for (i = 1; i <= nt[n]; i++) { p = parts[i]; tg[n, i] = p; if (p == "") continue; seen[p]++; owner[p] = n; \
+	      if (!rolling(p)) protected[n] = 1; \
+	      else if (newest[n] == "" || runof(p) > runof(newest[n])) newest[n] = p } } \
+	  END { \
+	    if (tag == "") { best = 0; \
+	      for (i = 1; i <= n; i++) if (newest[i] != "" && (best == 0 || created[i] > created[best])) best = i; \
+	      if (best == 0) exit 3; \
+	      tag = newest[best] } \
+	    if (seen[tag] != 1) exit 2; \
+	    cur = owner[tag]; line = tag; sub(/-[^-]*$$/, "", line); run = runof(tag); \
+	    print "tag", tag; \
+	    print "keep", id[cur]; \
+	    for (i = 1; i <= n; i++) { ver_run[i] = -1; \
+	      for (k = 1; k <= nt[i]; k++) { p = tg[i, k]; if (rolling(p) && index(p, line "-") == 1) { r = runof(p); if (r > ver_run[i]) ver_run[i] = r } } } \
+	    extra = keep + 0 - 1; \
+	    while (extra > 0) { best = -1; \
+	      for (i = 1; i <= n; i++) { r = ver_run[i]; if (i == cur || r < 0 || r >= run + 0 || picked[r]) continue; if (best < 0 || r > best) best = r } \
+	      if (best < 0) break; picked[best] = 1; extra-- } \
+	    for (i = 1; i <= n; i++) { if (i == cur) continue; \
+	      if (ver_run[i] >= 0 && picked[ver_run[i]]) { print "keep", id[i]; continue } \
+	      if (protected[i]) continue; \
+	      print "delete", id[i] } \
+	  }') || code=$$?; \
+	if [ "$$code" -eq 3 ]; then status=kept; reason="No rolling version MAJOR.MINOR.PATCH-run in the package. Nothing deleted."; exit 0; fi; \
+	if [ "$$code" -ne 0 ]; then \
+	  reason="Tag $$tag from $$tag_from is not exactly one package version. Refusing to delete."; \
+	  echo "$$reason" >&2; \
+	  exit 1; \
+	fi; \
+	tag=$$(printf '%s\n' "$$plan" | awk '$$1 == "tag" { print $$2; exit }'); \
+	kept=$$(printf '%s\n' "$$plan" | grep -c '^keep ' || true); \
+	deleted=$$(printf '%s\n' "$$plan" | grep -c '^delete ' || true); \
+	printf '%s\n' "$$plan" | while read -r action id; do \
+	  if [ "$$action" != delete ]; then continue; fi; \
+	  if [ -n "$(DRY_RUN)" ]; then echo "would delete package version $$id"; \
+	  else $(GH) api -X DELETE "$$base/versions/$$id" >/dev/null; echo "deleted package version $$id"; fi; \
+	done; \
+	if [ "$$deleted" -eq 0 ]; then status=kept; reason="Kept $$tag and the next-lower run on that line. Versions that wear latest or a non-rolling tag were left in place."; \
+	elif [ -n "$(DRY_RUN)" ]; then status=dry-run; reason="Would delete $$deleted rolling version(s). Kept $$tag and the next-lower run. Nothing deleted."; \
+	else status=deleted; reason="Kept $$tag and the next-lower run on that line. Versions that wear latest or a non-rolling tag were left in place."; fi
+
+# Two runs can list the same artifact. If the other run deletes it first,
+# the DELETE gets HTTP 404, and the artifact counts as gone. Any other
+# error stops the target.
+cleanup-actions-artifacts: ## Match CI: delete the artifacts of every finished run except this run
+	@set -eu; \
+	mkdir -p build/logs build/summaries; \
+	repo="$(PACKAGE)"; \
+	if [ -z "$$repo" ]; then echo "PACKAGE is empty. Set it to owner/name." >&2; exit 1; fi; \
+	export GITHUB_RUN_ID="$${GITHUB_RUN_ID:-0}"; \
+	$(THIS_MAKE) --no-print-directory gh-image; \
+	tab=$$(printf '\t'); \
+	list=$$($(GH) api --paginate "repos/$$repo/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | select((.workflow_run.id // 0) != (env.GITHUB_RUN_ID | tonumber)) | [(.id|tostring), .name, (.size_in_bytes|tostring), ((.workflow_run.id // 0)|tostring)] | @tsv'); \
+	finished=" 0 "; running=0; \
+	for run in $$(printf '%s\n' "$$list" | cut -f4 | sort -u); do \
+	  if [ "$$run" = 0 ]; then continue; fi; \
+	  status=$$($(GH) api "repos/$$repo/actions/runs/$$run" --jq .status); \
+	  if [ "$$status" = completed ]; then finished="$$finished$$run "; else running=$$((running + 1)); fi; \
+	done; \
+	ids=$$(printf '%s\n' "$$list" | while IFS="$$tab" read -r id name size run; do \
+	  if [ -z "$$id" ]; then continue; fi; \
+	  case "$$finished" in *" $$run "*) printf '%s\t%s\t%s\n' "$$id" "$$name" "$$size";; esac; \
+	done); \
+	count=0; \
+	if [ -n "$$ids" ]; then \
+	  printf '%s\n' "$$ids" | while IFS="$$tab" read -r id name size; do \
+	    if [ -z "$$id" ]; then continue; fi; \
+	    if [ -n "$(DRY_RUN)" ]; then echo "would delete artifact $$id $$name ($$size bytes)"; \
+	    elif answer=$$($(GH) api -X DELETE "repos/$$repo/actions/artifacts/$$id" 2>&1); then echo "deleted artifact $$id $$name ($$size bytes)"; \
+	    elif printf '%s\n' "$$answer" | grep -q 'HTTP 404'; then echo "artifact $$id $$name is already gone"; \
+	    else printf '%s\n' "$$answer" >&2; exit 1; fi; \
+	  done; \
+	  count=$$(printf '%s\n' "$$ids" | grep -c . || true); \
+	fi; \
+	if [ "$$count" -eq 0 ]; then word=kept; elif [ -n "$(DRY_RUN)" ]; then word=dry-run; else word=deleted; fi; \
+	reason="$$count artifact(s) of finished runs. Kept run $$GITHUB_RUN_ID and $$running other run(s) that still run."; \
+	if [ -n "$(DRY_RUN)" ]; then reason="$$reason Nothing deleted."; fi; \
+	printf '# cleanup-actions-artifacts\n\nStatus: %s\nDeleted: %s\n\n%s\n' "$$word" "$$count" "$$reason" > build/summaries/cleanup-actions-artifacts.md; \
+	echo "cleanup-actions-artifacts: $$reason"
+
+# The optional fragments (index, report, merge-report) are
+# included once, by project.mk.
+
+# After the fragments this file includes. A fragment must not replace it.
+.DEFAULT_GOAL := help
+
+endif

@@ -1,0 +1,11 @@
+# Go image. This file compiles nothing. make build cross-compiles one
+# static binary for each platform of PLATFORMS into
+# build/dist/linux-<arch>/app, and IMAGE_PREPARE copies build/dist into
+# the image context as dist/. The image holds that tested binary. The
+# base image has the CA certificates and a non-root user.
+# Set SMOKE_ARGS=--help, or another harmless argument, so make image-ci
+# can run the image.
+FROM gcr.io/distroless/static-debian12:nonroot
+ARG TARGETARCH
+COPY dist/linux-${TARGETARCH}/app /app
+ENTRYPOINT ["/app"]

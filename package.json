@@ -1,0 +1,62 @@
+{
+  "name": "@rbe/orgme-ai",
+  "version": "0.1.0",
+  "description": "The AI service of OrgMe and its subsystems: it holds the AI settings of the owner and asks the model for each app.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rbe/orgme-ai.git"
+  },
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "exports": {
+    "./ui": "./ui/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "ui",
+    "shared",
+    "!**/*.test.*",
+    "!ui/test-setup.ts"
+  ],
+  "scripts": {
+    "build:page": "vite build",
+    "build:server": "vite build --config vite.server.config.ts",
+    "test": "vitest run",
+    "contract-check": "orgme-contract-check shared/openapi.json"
+  },
+  "peerDependencies": {
+    "@rbe/orgme-contract": "*",
+    "@rbe/orgme-ui": "*",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@rbe/orgme-contract": "github:rbe/orgme-contract#v0.13.0",
+    "@rbe/orgme-ui": "github:rbe/orgme-ui#v0.1.0",
+    "@testing-library/dom": "10.4.1",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/node": "^24.0.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.15.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "jsdom": "31.0.1",
+    "prettier": "3.10.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

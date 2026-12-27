@@ -1,0 +1,164 @@
+import { listOf, numberOf, objectOf, textOf, type JsonObject } from "../jsonValue.ts";
+import { readEvents, readJson } from "../outbound.ts";
+import { aiError } from "../requestError.ts";
+import { isLoopbackHost } from "../thisMachine.ts";
+import {
+  offeredTools,
+  type AnswerFormat,
+  type ChatEvent,
+  type ChatMessage,
+  type ChatQuestion,
+  type FinishReason,
+  type ProviderAdapter,
+  type ToolChoice,
+} from "./chat.ts";
+
+// A server with the API of OpenAI: oMLX, LM Studio, or llama.cpp on this
+// machine, or a cloud provider.
+
+const FINISH_REASONS: readonly FinishReason[] = ["stop", "length", "tool_calls", "content_filter"];
+
+function headers(apiKey: string | null): Record<string, string> {
+  return apiKey ? { authorization: `Bearer ${apiKey}` } : {};
+}
+
+function openaiMessage(message: ChatMessage): JsonObject {
+  if (message.role === "tool")
+    return { role: "tool", content: message.content, tool_call_id: message.toolCallId };
+  if (message.role !== "assistant" || message.toolCalls.length === 0)
+    return { role: message.role, content: message.content };
+  return {
+    role: "assistant",
+    content: message.content || null,
+    tool_calls: message.toolCalls.map((call) => ({
+      id: call.id,
+      type: "function",
+      function: { name: call.name, arguments: call.arguments },
+    })),
+  };
+}
+
+function toolChoice(choice: ToolChoice): unknown {
+  return typeof choice === "string"
+    ? choice
+    : { type: "function", function: { name: choice.name } };
+}
+
+function toolFields(question: ChatQuestion): JsonObject {
+  const tools = offeredTools(question);
+  if (tools.length === 0) return {};
+  return {
+    tools: tools.map((tool) => ({ type: "function", function: tool })),
+    tool_choice: toolChoice(question.toolChoice),
+  };
+}
+
+function responseFormat(format: AnswerFormat): JsonObject | undefined {
+  if (format.type === "text") return undefined;
+  if (format.type === "json") return { type: "json_object" };
+  return {
+    type: "json_schema",
+    json_schema: { name: format.name, strict: true, schema: format.schema },
+  };
+}
+
+// OpenAI itself refuses max_tokens for its newer models, and a local server
+// knows only that name.
+function answerLimit(question: ChatQuestion, hostname: string): JsonObject {
+  const name = hostname === "api.openai.com" ? "max_completion_tokens" : "max_tokens";
+  return { [name]: question.maxTokens };
+}
+
+// Only a server on this machine takes this field. A cloud provider refuses it.
+function thinkingField(question: ChatQuestion, hostname: string): JsonObject {
+  if (question.think === undefined || !isLoopbackHost(hostname)) return {};
+  return { chat_template_kwargs: { enable_thinking: question.think } };
+}
+
+function requestBody(question: ChatQuestion, model: string, baseUrl: string): JsonObject {
+  const { hostname } = new URL(baseUrl);
+  return {
+    model,
+    stream: true,
+    stream_options: { include_usage: true },
+    messages: question.messages.map(openaiMessage),
+    ...toolFields(question),
+    response_format: responseFormat(question.format),
+    temperature: question.temperature,
+    top_p: question.topP,
+    seed: question.seed,
+    stop: question.stop.length > 0 ? question.stop : undefined,
+    ...answerLimit(question, hostname),
+    ...thinkingField(question, hostname),
+  };
+}
+
+function* toolEvents(value: unknown, started: Set<number>): Generator<ChatEvent> {
+  const delta = objectOf(value);
+  const called = objectOf(delta.function);
+  const index = numberOf(delta.index) ?? 0;
+  if (!started.has(index)) {
+    started.add(index);
+    yield {
+      type: "tool-start",
+      index,
+      id: textOf(delta.id) || `call_${index}`,
+      name: textOf(called.name),
+    };
+  }
+  if (textOf(called.arguments))
+    yield { type: "tool-arguments", index, text: textOf(called.arguments) };
+}
+
+function* usageEvents(value: unknown): Generator<ChatEvent> {
+  const usage = objectOf(value);
+  const inputTokens = numberOf(usage.prompt_tokens);
+  const outputTokens = numberOf(usage.completion_tokens);
+  if (inputTokens !== undefined || outputTokens !== undefined)
+    yield { type: "usage", inputTokens, outputTokens };
+}
+
+function* deltaEvents(value: unknown, started: Set<number>): Generator<ChatEvent> {
+  const delta = objectOf(value);
+  const thinking = textOf(delta.reasoning_content) || textOf(delta.reasoning);
+  if (thinking) yield { type: "thinking", text: thinking };
+  if (textOf(delta.content)) yield { type: "text", text: textOf(delta.content) };
+  for (const call of listOf(delta.tool_calls)) yield* toolEvents(call, started);
+}
+
+async function* readAnswer(events: AsyncIterable<unknown>): AsyncGenerator<ChatEvent> {
+  const started = new Set<number>();
+  let reason: FinishReason | undefined;
+  for await (const event of events) {
+    const part = objectOf(event);
+    if (part.error) throw aiError("provider-error");
+    const choice = objectOf(listOf(part.choices)[0]);
+    yield* deltaEvents(choice.delta, started);
+    reason = FINISH_REASONS.find((known) => known === choice.finish_reason) ?? reason;
+    yield* usageEvents(part.usage);
+  }
+  if (reason) yield { type: "end", reason };
+}
+
+export const openaiCompat: ProviderAdapter = {
+  async listModels({ settings, send, signal }) {
+    const answer = await send({
+      method: "GET",
+      url: `${settings.baseUrl}/v1/models`,
+      headers: headers(settings.apiKey),
+      signal,
+    });
+    const { data } = objectOf(await readJson(answer));
+    return listOf(data).map((model) => textOf(objectOf(model).id));
+  },
+  async *answer(question, { settings, send, signal }) {
+    const answer = await send({
+      method: "POST",
+      url: `${settings.baseUrl}/v1/chat/completions`,
+      headers: headers(settings.apiKey),
+      body: requestBody(question, settings.model, settings.baseUrl),
+      signal,
+    });
+    yield* readAnswer(readEvents(answer));
+  },
+};

@@ -1,0 +1,79 @@
+/* The few styles of the settings page. Colours and fonts come from @rbe/orgme-ui. */
+.orgme-ai {
+  display: grid;
+  gap: 16px;
+  max-width: 48rem;
+}
+.orgme-ai-languages {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.orgme-ai-languages button {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+.orgme-ai-languages button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.orgme-ai-form,
+.orgme-ai-field {
+  display: grid;
+  gap: 6px;
+}
+.orgme-ai-form {
+  gap: 16px;
+}
+.orgme-ai-field > label:first-child {
+  font-weight: 600;
+}
+.orgme-ai-field input:not([type="checkbox"]),
+.orgme-ai-field select {
+  width: 100%;
+  min-width: 0;
+}
+.orgme-ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.orgme-ai-row input {
+  flex: 1 1 14rem;
+}
+.orgme-ai-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875em;
+}
+.orgme-ai-result p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.orgme-ai-problem {
+  color: var(--bad);
+}
+.orgme-ai-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.orgme-ai-apps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.orgme-ai-apps li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
