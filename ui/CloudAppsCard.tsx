@@ -1,6 +1,7 @@
 import { AI_APPS, type AiApp } from "@rbe/orgme-contract";
 import { Badge, Card } from "@rbe/orgme-ui";
-import type { SettingsView } from "../shared/settings.ts";
+import { useState } from "react";
+import type { CloudApps, SettingsView } from "../shared/settings.ts";
 import { ActionResult } from "./ActionResult.tsx";
 import type { Translate } from "./language.ts";
 import { hostOf } from "./providerForm.ts";
@@ -30,8 +31,15 @@ export function CloudAppsCard({
   save: (app: AiApp, isOn: boolean) => Promise<void>;
   t: Translate;
 }) {
-  const saving = useSaving();
-  const set = (app: AiApp, isOn: boolean) => void saving.run(() => save(app, isOn));
+  const saving = useSaving({ keepsFailure: true });
+  // During a save, a switch shows what the owner chose. A failure turns it back.
+  const [chosen, setChosen] = useState<Partial<CloudApps>>({});
+  const waiting = saving.now.state === "running" ? chosen : {};
+  const isOn = (app: AiApp) => waiting[app] ?? settings.cloudApps[app];
+  const set = (app: AiApp, value: boolean) => {
+    setChosen({ ...waiting, [app]: value });
+    void saving.run(() => save(app, value));
+  };
   return (
     <Card title={t("appsTitle")}>
       <p>{t("appsIntro")}</p>
@@ -44,8 +52,8 @@ export function CloudAppsCard({
               <input
                 type="checkbox"
                 role="switch"
-                checked={settings.cloudApps[app]}
-                disabled={!settings.cloud && !settings.cloudApps[app]}
+                checked={isOn(app)}
+                disabled={!settings.cloud && !isOn(app)}
                 onChange={(event) => set(app, event.target.checked)}
               />
               {t("appCloud", { app: appTitle(app) })}

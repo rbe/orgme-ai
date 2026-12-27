@@ -51,7 +51,8 @@ const TEXTS = {
     removeProvider: "Remove the provider and its key",
     savesItself:
       "Each change is saved by itself: a choice at once, and a text when you leave the field.",
-    incomplete: "Not saved yet. Fill in every field.",
+    incomplete: "Not saved yet. Still missing: {fields}.",
+    saveAgain: "Save again",
     saving: "Saving.",
     saved: "Saved.",
     test: "Send a test question",
@@ -132,7 +133,8 @@ const TEXTS = {
     removeProvider: "Anbieter und Schlüssel entfernen",
     savesItself:
       "Jede Änderung wird von selbst gespeichert: eine Auswahl sofort, ein Text beim Verlassen des Feldes.",
-    incomplete: "Noch nicht gespeichert. Füllen Sie alle Felder aus.",
+    incomplete: "Noch nicht gespeichert. Es fehlt noch: {fields}.",
+    saveAgain: "Erneut speichern",
     saving: "Wird gespeichert.",
     saved: "Gespeichert.",
     test: "Testfrage senden",

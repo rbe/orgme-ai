@@ -1,32 +1,25 @@
 import { Badge, Btn, Card } from "@rbe/orgme-ui";
-import { useId, useRef, useState } from "react";
-import type {
-  Place,
-  ProviderDraft,
-  ProviderName,
-  ProviderView,
-  TestAnswer,
-} from "../shared/settings.ts";
+import { useId, useRef } from "react";
+import type { Place, ProviderName, ProviderView, TestAnswer } from "../shared/settings.ts";
 import { ActionResult } from "./ActionResult.tsx";
 import { sendTestQuestion } from "./api.ts";
 import type { Translate } from "./language.ts";
 import { ModelField } from "./ModelField.tsx";
 import {
+  addressOf,
   draftOfForm,
   firstAddress,
-  formOf,
   hasChanges,
   hostOf,
-  isComplete,
   keepsStoredKey,
   losesStoredKey,
-  plainAddress,
+  missingFields,
   PROVIDER_CHOICES,
   withProvider,
   type FormState,
 } from "./providerForm.ts";
 import { useAction } from "./useAction.ts";
-import { useSaving } from "./useSaving.ts";
+import { useProviderForm, type SaveProvider } from "./useProviderForm.ts";
 
 interface FieldsProps {
   form: FormState;
@@ -104,25 +97,30 @@ function KeyField({
 function NotSaved({
   form,
   stored,
-  drop,
+  deleteKey,
   t,
 }: {
   form: FormState;
   stored: ProviderView | null;
-  drop: () => void;
+  deleteKey: () => void;
   t: Translate;
 }) {
-  if (!isComplete(form, stored)) return <p className="orgme-ai-hint">{t("incomplete")}</p>;
-  if (!stored || !losesStoredKey(form, stored)) return null;
+  const missing = missingFields(form, stored);
+  const losesKey = missing.length === 0 && losesStoredKey(form, stored);
   const isRemoval = form.provider === "none";
+  const host = stored ? hostOf(stored.baseUrl) : "";
   return (
     <div>
-      <p className="orgme-ai-hint">
-        {t(isRemoval ? "removeProviderHint" : "keyOfOther", { host: hostOf(stored.baseUrl) })}
+      <p role="status" className="orgme-ai-hint">
+        {missing.length > 0 &&
+          t("incomplete", { fields: missing.map((field) => t(field)).join(", ") })}
+        {losesKey && t(isRemoval ? "removeProviderHint" : "keyOfOther", { host })}
       </p>
-      <Btn variant="secondary" onClick={drop}>
-        {t(isRemoval ? "removeProvider" : "withoutKey")}
-      </Btn>
+      {losesKey && (
+        <Btn variant="secondary" onClick={deleteKey}>
+          {t(isRemoval ? "removeProvider" : "withoutKey")}
+        </Btn>
+      )}
     </div>
   );
 }
@@ -173,52 +171,23 @@ export function ProviderCard({
   apiBase: string;
   place: Place;
   stored: ProviderView | null;
-  /** Stores this provider and answers what is stored then. */
-  save: (draft: ProviderDraft | null) => Promise<ProviderView | null>;
+  save: SaveProvider;
   t: Translate;
 }) {
-  const [form, setForm] = useState(() => formOf(stored));
-  // A test result belongs to what was stored then, so each save drops it.
-  const [saves, setSaves] = useState(0);
-  const saving = useSaving();
-  const lastSent = useRef<FormState | null>(null);
+  const { form, saves, saving, type, choose, saveText, leaveText, ...actions } = useProviderForm(
+    stored,
+    save,
+  );
   const providerId = useId();
   const providerField = useRef<HTMLSelectElement>(null);
-  const change = (part: Partial<FormState>) => {
-    saving.reset();
-    setForm((now) => ({ ...now, ...part }));
-  };
-  const store = (next: FormState, draft: ProviderDraft | null) => {
-    lastSent.current = next;
-    void saving.run(async () => {
-      const saved = formOf(await save(draft));
-      // What the owner typed during the save stays.
-      setForm((now) => (now === next ? saved : now));
-      setSaves((count) => count + 1);
-    });
-  };
-  /** Stores a form that is complete and new, and that deletes no stored key. */
-  const saveNow = (next: FormState) => {
-    if (!hasChanges(next, stored)) return;
-    if (isComplete(next, stored) && !losesStoredKey(next, stored)) store(next, draftOfForm(next));
-  };
-  /** A choice is stored at once. A text waits until the owner leaves its field. */
-  const choose = (next: FormState) => {
-    saving.reset();
-    setForm(next);
-    saveNow(next);
-  };
-  const dropKey = () => {
-    const next = { ...form, key: "" };
-    const draft = draftOfForm(next);
-    setForm(next);
+  const deleteKey = () => {
     // The pressed button goes away, so the focus moves to a field that stays.
     providerField.current?.focus();
-    store(next, draft && { ...draft, apiKey: null });
+    actions.deleteKey();
   };
   const draft = draftOfForm(form);
   const changed = hasChanges(form, stored);
-  const fields = { form, change, t };
+  const fields = { form, change: type, t };
   return (
     <Card title={t(place === "local" ? "localTitle" : "cloudTitle")}>
       <p>{t(place === "local" ? "localIntro" : "cloudIntro")}</p>
@@ -233,11 +202,10 @@ export function ProviderCard({
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
           event.preventDefault();
-          saveNow(form);
+          saveText();
         }}
         onBlur={(event) => {
-          const isText = event.target instanceof HTMLInputElement;
-          if (isText && lastSent.current !== form) saveNow(form);
+          if (event.target instanceof HTMLInputElement) leaveText();
         }}
       >
         <div className="orgme-ai-field">
@@ -263,26 +231,34 @@ export function ProviderCard({
             {draft.provider !== "anthropic" && (
               <AddressField {...fields} place={place} provider={draft.provider} />
             )}
-            <KeyField {...fields} stored={keepsStoredKey(form, stored)} remove={dropKey} />
+            <KeyField {...fields} stored={keepsStoredKey(form, stored)} remove={deleteKey} />
             <ModelField
-              key={`${draft.provider} ${plainAddress(draft.baseUrl)}`}
+              key={`${draft.provider} ${addressOf(draft.baseUrl)}`}
               apiBase={apiBase}
               question={{ ...draft, place }}
               model={form.model}
-              type={(model) => change({ model })}
+              type={(model) => type({ model })}
               choose={(model) => choose({ ...form, model })}
               t={t}
             />
           </>
         )}
-        {changed && <NotSaved form={form} stored={stored} drop={dropKey} t={t} />}
+        <NotSaved form={form} stored={stored} deleteKey={deleteKey} t={t} />
         <ActionResult
-          now={saving.now}
+          // A text that the owner typed during the save is not saved yet.
+          now={changed && saving.state === "done" ? { state: "idle" } : saving}
           running={t("saving")}
           done={() => t("saved")}
           t={t}
           host={hostOf(form.baseUrl)}
         />
+        {saving.state === "failed" && (
+          <div>
+            <Btn variant="secondary" onClick={actions.retry}>
+              {t("saveAgain")}
+            </Btn>
+          </div>
+        )}
       </form>
       {stored && (
         <TestButton

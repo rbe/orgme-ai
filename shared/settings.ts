@@ -13,6 +13,14 @@ export type Place = "local" | "cloud";
 /** The address of the API of Anthropic. The owner cannot change it. */
 export const ANTHROPIC_ADDRESS = "https://api.anthropic.com";
 
+/**
+ * The address without a slash at the end, and without the /v1 that the service adds itself.
+ * A second pass changes nothing, because a stored key belongs to exactly this address.
+ */
+export function plainAddress(url: URL): string {
+  return `${url.origin}${url.pathname}`.replace(/(\/v1|\/)+$/, "");
+}
+
 /** Why the service refuses a value of the settings. The page has a text for each code. */
 export const SETTINGS_ERROR_CODES = [
   "address-wrong",

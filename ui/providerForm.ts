@@ -2,6 +2,7 @@ import {
   ANTHROPIC_ADDRESS,
   CLOUD_PROVIDERS,
   LOCAL_PROVIDERS,
+  plainAddress,
   type Place,
   type ProviderDraft,
   type ProviderName,
@@ -80,19 +81,27 @@ export function keepsStoredKey(form: FormState, stored: ProviderView | null): bo
   return (
     stored?.apiKeySet === true &&
     stored.provider === form.provider &&
-    stored.baseUrl === plainAddress(form.baseUrl.trim())
+    stored.baseUrl === addressOf(form.baseUrl.trim())
   );
 }
 
-/** True when the form has each value that the service needs to store the provider. */
-export function isComplete(form: FormState, stored: ProviderView | null): boolean {
-  if (form.provider === "none") return true;
+/** The fields that still need a value before the service can store the provider. */
+export function missingFields(
+  form: FormState,
+  stored: ProviderView | null,
+): ("address" | "key" | "model")[] {
+  if (form.provider === "none") return [];
   const hasKey = form.key.trim() !== "" || keepsStoredKey(form, stored);
-  return (
-    form.baseUrl.trim() !== "" &&
-    form.model.trim() !== "" &&
-    (form.provider !== "anthropic" || hasKey)
-  );
+  const isEmpty = {
+    address: form.baseUrl.trim() === "",
+    key: form.provider === "anthropic" && !hasKey,
+    model: form.model.trim() === "",
+  };
+  return (["address", "key", "model"] as const).filter((field) => isEmpty[field]);
+}
+
+export function isComplete(form: FormState, stored: ProviderView | null): boolean {
+  return missingFields(form, stored).length === 0;
 }
 
 /**
@@ -103,9 +112,9 @@ export function losesStoredKey(form: FormState, stored: ProviderView | null): bo
   return stored?.apiKeySet === true && form.key.trim() === "" && !keepsStoredKey(form, stored);
 }
 
-/** The address as the service stores it, so a save does not look like another address. */
-export function plainAddress(address: string): string {
-  return address.replace(/\/+$/, "").replace(/\/v1$/, "");
+/** The address as the service stores it, or the text itself while it is no address. */
+export function addressOf(text: string): string {
+  return URL.canParse(text) ? plainAddress(new URL(text)) : text;
 }
 
 /** The host of an address, or the text itself while it is no address. */
