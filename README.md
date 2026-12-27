@@ -10,10 +10,9 @@ OrgMe and the apps do not use this service yet. That is the next step of the pla
 
 ## Run
 
-You need Make and Podman. `DEPS_TOKEN` is a GitHub token that reads `rbe/orgme-contract` and `rbe/orgme-ui`.
+You need Make and Podman. You need no GitHub token.
 
 ```sh
-export DEPS_TOKEN=...
 make setup
 make build
 make run
