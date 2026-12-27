@@ -6,6 +6,7 @@ import {
   ANTHROPIC_ADDRESS,
   CLOUD_PROVIDERS,
   LOCAL_PROVIDERS,
+  plainAddress,
   type CloudApps,
   type Place,
   type ProviderName,
@@ -86,11 +87,6 @@ function parseAddress(text: string): URL {
       "address-wrong",
     );
   return url;
-}
-
-/** The address without a slash at the end, and without the /v1 that the service adds itself. */
-function plainAddress(url: URL): string {
-  return `${url.origin}${url.pathname}`.replace(/\/+$/, "").replace(/\/v1$/, "");
 }
 
 function assertPlace(place: Place, url: URL, facts: ContainerFacts): void {

@@ -114,9 +114,8 @@ describe("the address", () => {
   });
 
   it("drops a slash and /v1 at the end", () => {
-    expect(parse({ cloud: { ...CLOUD, baseUrl: "https://ai.example/v1/" } }).cloud?.baseUrl).toBe(
-      "https://ai.example",
-    );
+    for (const baseUrl of ["https://ai.example/v1/", "https://ai.example//v1"])
+      expect(parse({ cloud: { ...CLOUD, baseUrl } }).cloud?.baseUrl).toBe("https://ai.example");
   });
 
   it("uses the one address of Anthropic", () => {

@@ -1,28 +1,25 @@
 import { Badge, Btn, Card } from "@rbe/orgme-ui";
-import { useId, useState } from "react";
-import type {
-  Place,
-  ProviderDraft,
-  ProviderName,
-  ProviderView,
-  TestAnswer,
-} from "../shared/settings.ts";
+import { useId, useRef } from "react";
+import type { Place, ProviderName, ProviderView, TestAnswer } from "../shared/settings.ts";
 import { ActionResult } from "./ActionResult.tsx";
 import { sendTestQuestion } from "./api.ts";
 import type { Translate } from "./language.ts";
 import { ModelField } from "./ModelField.tsx";
 import {
+  addressOf,
   draftOfForm,
   firstAddress,
-  formOf,
   hasChanges,
   hostOf,
   keepsStoredKey,
+  losesStoredKey,
+  missingFields,
   PROVIDER_CHOICES,
   withProvider,
   type FormState,
 } from "./providerForm.ts";
 import { useAction } from "./useAction.ts";
+import { useProviderForm, type SaveProvider } from "./useProviderForm.ts";
 
 interface FieldsProps {
   form: FormState;
@@ -59,7 +56,13 @@ function AddressField({
   );
 }
 
-function KeyField({ form, change, t, stored }: FieldsProps & { stored: boolean }) {
+function KeyField({
+  form,
+  change,
+  t,
+  stored,
+  remove,
+}: FieldsProps & { stored: boolean; remove: () => void }) {
   const id = useId();
   const needed = form.provider === "anthropic";
   return (
@@ -72,7 +75,7 @@ function KeyField({ form, change, t, stored }: FieldsProps & { stored: boolean }
         required={needed && !stored}
         value={form.key}
         aria-describedby={stored ? `${id}-hint` : undefined}
-        onChange={(event) => change({ key: event.target.value, removeKey: false })}
+        onChange={(event) => change({ key: event.target.value })}
       />
       {stored && (
         <p id={`${id}-hint`} className="orgme-ai-hint">
@@ -80,14 +83,43 @@ function KeyField({ form, change, t, stored }: FieldsProps & { stored: boolean }
         </p>
       )}
       {stored && !needed && (
-        <label className="orgme-ai-check">
-          <input
-            type="checkbox"
-            checked={form.removeKey}
-            onChange={(event) => change({ removeKey: event.target.checked, key: "" })}
-          />
-          {t("removeKey")}
-        </label>
+        <div>
+          <Btn variant="secondary" onClick={remove}>
+            {t("removeKey")}
+          </Btn>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Why a change is not saved yet, and the button that deletes a stored key. */
+function NotSaved({
+  form,
+  stored,
+  deleteKey,
+  t,
+}: {
+  form: FormState;
+  stored: ProviderView | null;
+  deleteKey: () => void;
+  t: Translate;
+}) {
+  const missing = missingFields(form, stored);
+  const losesKey = missing.length === 0 && losesStoredKey(form, stored);
+  const isRemoval = form.provider === "none";
+  const host = stored ? hostOf(stored.baseUrl) : "";
+  return (
+    <div>
+      <p role="status" className="orgme-ai-hint">
+        {missing.length > 0 &&
+          t("incomplete", { fields: missing.map((field) => t(field)).join(", ") })}
+        {losesKey && t(isRemoval ? "removeProviderHint" : "keyOfOther", { host })}
+      </p>
+      {losesKey && (
+        <Btn variant="secondary" onClick={deleteKey}>
+          {t(isRemoval ? "removeProvider" : "withoutKey")}
+        </Btn>
       )}
     </div>
   );
@@ -139,28 +171,23 @@ export function ProviderCard({
   apiBase: string;
   place: Place;
   stored: ProviderView | null;
-  /** Stores this provider and answers what is stored then. */
-  save: (draft: ProviderDraft | null) => Promise<ProviderView | null>;
+  save: SaveProvider;
   t: Translate;
 }) {
-  const [form, setForm] = useState(() => formOf(stored));
-  // A test result belongs to what was stored then, so each save drops it.
-  const [saves, setSaves] = useState(0);
-  const saving = useAction<void>();
+  const { form, saves, saving, type, choose, saveText, leaveText, ...actions } = useProviderForm(
+    stored,
+    save,
+  );
   const providerId = useId();
-  const change = (part: Partial<FormState>) => {
-    saving.reset();
-    setForm((now) => ({ ...now, ...part }));
-  };
-  const store = async () => {
-    const saved = formOf(await save(draftOfForm(form)));
-    // What the owner typed during the save stays.
-    setForm((now) => (now === form ? saved : now));
-    setSaves((count) => count + 1);
+  const providerField = useRef<HTMLSelectElement>(null);
+  const deleteKey = () => {
+    // The pressed button goes away, so the focus moves to a field that stays.
+    providerField.current?.focus();
+    actions.deleteKey();
   };
   const draft = draftOfForm(form);
   const changed = hasChanges(form, stored);
-  const fields = { form, change, t };
+  const fields = { form, change: type, t };
   return (
     <Card title={t(place === "local" ? "localTitle" : "cloudTitle")}>
       <p>{t(place === "local" ? "localIntro" : "cloudIntro")}</p>
@@ -171,18 +198,24 @@ export function ProviderCard({
       </p>
       <form
         className="orgme-ai-form"
-        onSubmit={(event) => {
+        // A browser submits no form of several fields without a submit button, so Enter saves here.
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
           event.preventDefault();
-          void saving.run(store);
+          saveText();
+        }}
+        onBlur={(event) => {
+          if (event.target instanceof HTMLInputElement) leaveText();
         }}
       >
         <div className="orgme-ai-field">
           <label htmlFor={providerId}>{t("provider")}</label>
           <select
             id={providerId}
+            ref={providerField}
             value={form.provider}
             onChange={(event) =>
-              change(withProvider(place, event.target.value as FormState["provider"]))
+              choose(withProvider(place, event.target.value as FormState["provider"]))
             }
           >
             <option value="none">{t("provider_none")}</option>
@@ -198,27 +231,34 @@ export function ProviderCard({
             {draft.provider !== "anthropic" && (
               <AddressField {...fields} place={place} provider={draft.provider} />
             )}
-            <KeyField {...fields} stored={keepsStoredKey(form, stored)} />
+            <KeyField {...fields} stored={keepsStoredKey(form, stored)} remove={deleteKey} />
             <ModelField
-              key={`${draft.provider} ${draft.baseUrl}`}
+              key={`${draft.provider} ${addressOf(draft.baseUrl)}`}
               apiBase={apiBase}
               question={{ ...draft, place }}
               model={form.model}
-              choose={(model) => change({ model })}
+              type={(model) => type({ model })}
+              choose={(model) => choose({ ...form, model })}
               t={t}
             />
           </>
         )}
-        <div>
-          <Btn type="submit">{t("save")}</Btn>
-          <ActionResult
-            now={saving.now}
-            running={t("saving")}
-            done={() => t("saved")}
-            t={t}
-            host={hostOf(form.baseUrl)}
-          />
-        </div>
+        <NotSaved form={form} stored={stored} deleteKey={deleteKey} t={t} />
+        <ActionResult
+          // A text that the owner typed during the save is not saved yet.
+          now={changed && saving.state === "done" ? { state: "idle" } : saving}
+          running={t("saving")}
+          done={() => t("saved")}
+          t={t}
+          host={hostOf(form.baseUrl)}
+        />
+        {saving.state === "failed" && (
+          <div>
+            <Btn variant="secondary" onClick={actions.retry}>
+              {t("saveAgain")}
+            </Btn>
+          </div>
+        )}
       </form>
       {stored && (
         <TestButton

@@ -17,12 +17,16 @@ export function ModelField({
   apiBase,
   question,
   model,
+  type,
   choose,
   t,
 }: {
   apiBase: string;
   question: ModelsQuestion;
   model: string;
+  /** A letter in the text field. */
+  type: (model: string) => void;
+  /** A model of the list, which is stored at once. */
   choose: (model: string) => void;
   t: Translate;
 }) {
@@ -40,7 +44,7 @@ export function ModelField({
           required
           autoComplete="off"
           aria-describedby={`${id}-hint`}
-          onChange={(event) => choose(event.target.value)}
+          onChange={(event) => type(event.target.value)}
         />
         <Btn
           variant="secondary"

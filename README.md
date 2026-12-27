@@ -25,7 +25,7 @@ On the page:
 1. Choose the provider of the local AI, such as Ollama.
 2. Keep or change the address. Type it as on your machine, such as `http://localhost:11434`. The service finds your machine from its container.
 3. Press "Load models" and choose a model.
-4. Press "Save", and then "Send a test question".
+4. The page saves by itself when every field has a value. Then press "Send a test question".
 
 ## Settings file
 
@@ -51,7 +51,7 @@ With `ORGME_SUBSYSTEM_DIR` the service listens only on `https://127.0.0.1:4175`,
 | The page says                  | Do this                                                                                                                         |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | "... does not answer"          | Start Ollama or oMLX. Check the port. On Linux, the model server must also listen on the address that Podman uses for the host. |
-| "... refused the key"          | Type the key again and save.                                                                                                    |
+| "... refused the key"          | Type the key again.                                                                                                             |
 | "... does not have this model" | Load the models again and choose one.                                                                                           |
 
 The log (`podman logs`) has one line for each failure, with the app and the kind. It holds no question, no answer, and no key.

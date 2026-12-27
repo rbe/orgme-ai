@@ -52,6 +52,10 @@
   color: var(--muted);
   font-size: 0.875em;
 }
+/* The line is always there, so a save that a click starts does not move the clicked button. */
+.orgme-ai-result {
+  min-height: calc(1lh + 6px);
+}
 .orgme-ai-result p {
   margin: 6px 0 0;
   overflow-wrap: anywhere;

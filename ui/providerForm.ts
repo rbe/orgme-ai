@@ -2,6 +2,7 @@ import {
   ANTHROPIC_ADDRESS,
   CLOUD_PROVIDERS,
   LOCAL_PROVIDERS,
+  plainAddress,
   type Place,
   type ProviderDraft,
   type ProviderName,
@@ -16,7 +17,6 @@ export interface FormState {
   model: string;
   /** What the owner typed. Empty: the stored key stays. */
   key: string;
-  removeKey: boolean;
 }
 
 export const PROVIDER_CHOICES: Record<Place, readonly ProviderName[]> = {
@@ -43,19 +43,18 @@ export function firstAddress(place: Place, provider: ProviderName): string {
 }
 
 export function formOf(view: ProviderView | null): FormState {
-  if (!view) return { provider: "none", baseUrl: "", model: "", key: "", removeKey: false };
+  if (!view) return { provider: "none", baseUrl: "", model: "", key: "" };
   const { provider, baseUrl, model } = view;
-  return { provider, baseUrl, model, key: "", removeKey: false };
+  return { provider, baseUrl, model, key: "" };
 }
 
 /** The form after the owner chose another provider. */
 export function withProvider(place: Place, provider: FormState["provider"]): FormState {
   const baseUrl = provider === "none" ? "" : firstAddress(place, provider);
-  return { provider, baseUrl, model: "", key: "", removeKey: false };
+  return { provider, baseUrl, model: "", key: "" };
 }
 
 function keyOf(form: FormState): Pick<ProviderDraft, "apiKey"> {
-  if (form.removeKey) return { apiKey: null };
   return form.key.trim() ? { apiKey: form.key.trim() } : {};
 }
 
@@ -82,8 +81,40 @@ export function keepsStoredKey(form: FormState, stored: ProviderView | null): bo
   return (
     stored?.apiKeySet === true &&
     stored.provider === form.provider &&
-    stored.baseUrl === form.baseUrl.trim()
+    stored.baseUrl === addressOf(form.baseUrl.trim())
   );
+}
+
+/** The fields that still need a value before the service can store the provider. */
+export function missingFields(
+  form: FormState,
+  stored: ProviderView | null,
+): ("address" | "key" | "model")[] {
+  if (form.provider === "none") return [];
+  const hasKey = form.key.trim() !== "" || keepsStoredKey(form, stored);
+  const isEmpty = {
+    address: form.baseUrl.trim() === "",
+    key: form.provider === "anthropic" && !hasKey,
+    model: form.model.trim() === "",
+  };
+  return (["address", "key", "model"] as const).filter((field) => isEmpty[field]);
+}
+
+export function isComplete(form: FormState, stored: ProviderView | null): boolean {
+  return missingFields(form, stored).length === 0;
+}
+
+/**
+ * True when a save would delete the stored key, because it belongs to another
+ * provider or address. The key cannot be read again, so only a button does that.
+ */
+export function losesStoredKey(form: FormState, stored: ProviderView | null): boolean {
+  return stored?.apiKeySet === true && form.key.trim() === "" && !keepsStoredKey(form, stored);
+}
+
+/** The address as the service stores it, or the text itself while it is no address. */
+export function addressOf(text: string): string {
+  return URL.canParse(text) ? plainAddress(new URL(text)) : text;
 }
 
 /** The host of an address, or the text itself while it is no address. */
