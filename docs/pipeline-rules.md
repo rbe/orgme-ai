@@ -15,8 +15,6 @@ The rules of the pipeline stand once, in the skills `r-project-setup` (the Make 
 
 Vite puts the server and the packages that it imports into one file. Thus the image has no `node_modules`.
 
-Temporary (until rbe/orgme-contract has the tag v0.12.0): `package.json` pins a commit of `rbe/orgme-contract` that is not on its default branch. After the tag, a pull request here moves the pin to `v0.12.0` and removes this block.
-
 ## Divergences
 
 None.

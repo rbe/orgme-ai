@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@rbe/orgme-contract": "github:rbe/orgme-contract#fab338d40c7b84aab81cb92bc7e70d8bdf348598",
+    "@rbe/orgme-contract": "github:rbe/orgme-contract#v0.13.0",
     "@rbe/orgme-ui": "github:rbe/orgme-ui#v0.1.0",
     "@testing-library/dom": "10.4.1",
     "@testing-library/jest-dom": "8.0.0",
