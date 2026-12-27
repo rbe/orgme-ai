@@ -1,6 +1,6 @@
 import type { SubsystemPageProps } from "@rbe/orgme-contract";
 import { ErrorState, PageHead } from "@rbe/orgme-ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SettingsDraft, SettingsView } from "../shared/settings.ts";
 import { readSettings, saveSettings } from "./api.ts";
 import { CloudAppsCard } from "./CloudAppsCard.tsx";
@@ -63,14 +63,22 @@ function SettingsCards({
 }) {
   const [settings, setSettings] = useState(first);
   // Each card saves its own part. The other parts stay as they are stored now.
-  const save = async (change: (now: SettingsDraft) => SettingsDraft) => {
+  const store = async (change: (now: SettingsDraft) => SettingsDraft) => {
     const now = draftOf(await readSettings(apiBase));
     const saved = await saveSettings(apiBase, change(now));
     setSettings(saved);
     return saved;
   };
+  // One save after the other: a save of one card must read what the other stored.
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+  const save = (change: (now: SettingsDraft) => SettingsDraft) => {
+    const saved = last.current.then(() => store(change));
+    last.current = saved.catch(() => undefined);
+    return saved;
+  };
   return (
     <>
+      <p className="orgme-ai-hint">{t("savesItself")}</p>
       <ProviderCard
         apiBase={apiBase}
         place="local"

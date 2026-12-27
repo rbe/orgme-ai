@@ -4,7 +4,7 @@ import type { SettingsView } from "../shared/settings.ts";
 import { ActionResult } from "./ActionResult.tsx";
 import type { Translate } from "./language.ts";
 import { hostOf } from "./providerForm.ts";
-import { useAction } from "./useAction.ts";
+import { useSaving } from "./useSaving.ts";
 
 function appTitle(app: AiApp): string {
   return app === "orgme" ? "OrgMe" : app;
@@ -30,7 +30,7 @@ export function CloudAppsCard({
   save: (app: AiApp, isOn: boolean) => Promise<void>;
   t: Translate;
 }) {
-  const saving = useAction<void>();
+  const saving = useSaving();
   const set = (app: AiApp, isOn: boolean) => void saving.run(() => save(app, isOn));
   return (
     <Card title={t("appsTitle")}>

@@ -43,8 +43,15 @@ const TEXTS = {
     key: "Key",
     keyOptional: "Key (only if the server needs one)",
     keyStored: "A key is stored. Leave the field empty to keep it.",
-    removeKey: "Remove the stored key when you save",
-    save: "Save",
+    removeKey: "Remove the stored key",
+    keyOfOther:
+      "The stored key belongs to {host}. Type a key for the new provider or address, or go on without a key. That deletes the stored key.",
+    withoutKey: "Go on without a key",
+    removeProviderHint: "Without a provider, the stored key of {host} is deleted too.",
+    removeProvider: "Remove the provider and its key",
+    savesItself:
+      "Each change is saved by itself: a choice at once, and a text when you leave the field.",
+    incomplete: "Not saved yet. Fill in every field.",
     saving: "Saving.",
     saved: "Saved.",
     test: "Send a test question",
@@ -52,7 +59,7 @@ const TEXTS = {
     testing: "Waiting for the answer. A local model can need a minute to start.",
     testWorks: "It works. {model} answered: {answer}",
     testEmpty: "It works. {model} answered without a text.",
-    saveFirst: "Save your changes before the test.",
+    saveFirst: "The test is possible when your changes are saved.",
     appsTitle: "Which app may use the cloud AI",
     appsIntro:
       "Every switch starts off. An app with its switch off uses the local AI only. If its AI fails, the app gets an error and never the other AI.",
@@ -68,7 +75,7 @@ const TEXTS = {
     "code_not-found": "{host} does not have this model or this address.",
     "code_rate-limited": "{host} takes no more requests now. Try again later.",
     "code_provider-error": "{host} answered with an error. Try another model.",
-    "code_not-set-up": "No AI is set up. Save a provider first.",
+    "code_not-set-up": "No AI is set up. Set a provider first.",
     "code_address-wrong":
       "This is not an address of a provider. It starts with http:// or https:// and has only a host and a path.",
     "code_address-not-local": "{host} is not on this machine. Set it as the cloud AI.",
@@ -117,8 +124,15 @@ const TEXTS = {
     key: "Schlüssel",
     keyOptional: "Schlüssel (nur wenn der Server einen braucht)",
     keyStored: "Ein Schlüssel ist gespeichert. Lassen Sie das Feld leer, um ihn zu behalten.",
-    removeKey: "Den gespeicherten Schlüssel beim Speichern entfernen",
-    save: "Speichern",
+    removeKey: "Gespeicherten Schlüssel entfernen",
+    keyOfOther:
+      "Der gespeicherte Schlüssel gehört zu {host}. Geben Sie einen Schlüssel für den neuen Anbieter oder die neue Adresse ein, oder fahren Sie ohne Schlüssel fort. Das löscht den gespeicherten Schlüssel.",
+    withoutKey: "Ohne Schlüssel fortfahren",
+    removeProviderHint: "Ohne Anbieter wird auch der gespeicherte Schlüssel von {host} gelöscht.",
+    removeProvider: "Anbieter und Schlüssel entfernen",
+    savesItself:
+      "Jede Änderung wird von selbst gespeichert: eine Auswahl sofort, ein Text beim Verlassen des Feldes.",
+    incomplete: "Noch nicht gespeichert. Füllen Sie alle Felder aus.",
     saving: "Wird gespeichert.",
     saved: "Gespeichert.",
     test: "Testfrage senden",
@@ -126,7 +140,7 @@ const TEXTS = {
     testing: "Warten auf die Antwort. Ein lokales Modell braucht zum Starten bis zu einer Minute.",
     testWorks: "Es funktioniert. {model} antwortet: {answer}",
     testEmpty: "Es funktioniert. {model} antwortet ohne Text.",
-    saveFirst: "Speichern Sie Ihre Änderungen vor dem Test.",
+    saveFirst: "Der Test ist möglich, wenn Ihre Änderungen gespeichert sind.",
     appsTitle: "Welche App die Cloud-KI nutzen darf",
     appsIntro:
       "Am Anfang sind alle Schalter aus. Eine App, deren Schalter aus ist, nutzt nur die lokale KI. Wenn ihre KI ausfällt, bekommt die App einen Fehler und nie die andere KI.",
@@ -145,7 +159,7 @@ const TEXTS = {
       "{host} nimmt jetzt keine Anfragen mehr an. Versuchen Sie es später erneut.",
     "code_provider-error":
       "{host} hat mit einem Fehler geantwortet. Versuchen Sie ein anderes Modell.",
-    "code_not-set-up": "Es ist keine KI eingerichtet. Speichern Sie zuerst einen Anbieter.",
+    "code_not-set-up": "Es ist keine KI eingerichtet. Richten Sie zuerst einen Anbieter ein.",
     "code_address-wrong":
       "Das ist keine Adresse eines Anbieters. Sie beginnt mit http:// oder https:// und hat nur einen Host und einen Pfad.",
     "code_address-not-local":

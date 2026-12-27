@@ -42,6 +42,12 @@ function service(answers: Record<string, unknown>) {
   });
 }
 
+const CLOUD_DRAFT = { provider: "openai-compat", baseUrl: "https://ai.example", model: "big" };
+
+/** The body of each save. */
+const saves = () =>
+  calls.filter(({ route }) => route === "PUT /ai/settings").map(({ body }) => body);
+
 const routesAsked = () => calls.map(({ route }) => route);
 
 async function card(name: string) {
@@ -67,7 +73,7 @@ describe("the page of the AI settings", () => {
     expect(routesAsked()).toEqual(["GET /ai/settings"]);
   });
 
-  it("sets a local AI: provider, model list, save", async () => {
+  it("sets a local AI: provider, model list, and a choice that saves itself", async () => {
     service({
       "GET /ai/settings": EMPTY,
       "POST /ai/settings/models": { models: ["big", "small"] },
@@ -79,8 +85,9 @@ describe("the page of the AI settings", () => {
     expect(local.getByLabelText("Address")).toHaveValue("http://localhost:11434");
     await user.click(local.getByRole("button", { name: "Load models" }));
     expect(await local.findByText("2 models found.")).toBeVisible();
+    expect(local.getByText("Not saved yet. Fill in every field.")).toBeVisible();
+    expect(routesAsked()).not.toContain("PUT /ai/settings");
     await user.selectOptions(local.getByLabelText("Choose a model"), "small");
-    await user.click(local.getByRole("button", { name: "Save" }));
     expect(await local.findByText("Saved.")).toBeVisible();
     expect(calls.at(-1)).toEqual({
       route: "PUT /ai/settings",
@@ -115,26 +122,68 @@ describe("the page of the AI settings", () => {
     expect(key).toHaveAttribute("type", "password");
     expect(key).toHaveValue("");
     await user.type(key, "new-key");
-    await user.click(cloud.getByRole("button", { name: "Save" }));
-    expect(calls.at(-1)?.body).toMatchObject({ cloud: { apiKey: "new-key" } });
+    expect(saves()).toEqual([]);
+    await user.tab();
+    expect(await cloud.findByText("Saved.")).toBeVisible();
+    expect(saves()).toEqual([
+      expect.objectContaining({ cloud: { ...CLOUD_DRAFT, apiKey: "new-key" } }),
+    ]);
   });
 
-  it("removes a stored key when the owner ticks the box", async () => {
+  it("removes a stored key when the owner presses the button", async () => {
     service({ "GET /ai/settings": { ...EMPTY, cloud: CLOUD }, "PUT /ai/settings": EMPTY });
     const user = show();
     const cloud = await card("Cloud AI");
-    await user.click(cloud.getByLabelText("Remove the stored key when you save"));
-    await user.click(cloud.getByRole("button", { name: "Save" }));
-    expect(calls.at(-1)?.body).toMatchObject({ cloud: { apiKey: null } });
+    await user.click(cloud.getByRole("button", { name: "Remove the stored key" }));
+    expect(await cloud.findByText("Saved.")).toBeVisible();
+    expect(saves()).toEqual([expect.objectContaining({ cloud: { ...CLOUD_DRAFT, apiKey: null } })]);
   });
 
-  it("wants a save before a test", async () => {
+  it("keeps the stored key until the owner gives up on it", async () => {
+    service({ "GET /ai/settings": { ...EMPTY, cloud: CLOUD }, "PUT /ai/settings": EMPTY });
+    const user = show();
+    const cloud = await card("Cloud AI");
+    await user.type(cloud.getByLabelText("Address"), "x");
+    await user.tab();
+    expect(cloud.getByText(/^The stored key belongs to ai\.example\./)).toBeVisible();
+    await user.selectOptions(cloud.getByLabelText("Provider"), "none");
+    expect(saves()).toEqual([]);
+
+    await user.click(cloud.getByRole("button", { name: "Remove the provider and its key" }));
+
+    expect(await cloud.findByText("Saved.")).toBeVisible();
+    expect(saves()).toEqual([expect.objectContaining({ cloud: null })]);
+    expect(cloud.getByLabelText("Provider")).toHaveFocus();
+  });
+
+  it("removes a provider without a key at once", async () => {
+    service({ "GET /ai/settings": { ...EMPTY, local: LOCAL }, "PUT /ai/settings": EMPTY });
+    const user = show();
+    const local = await card("Local AI");
+    await user.selectOptions(local.getByLabelText("Provider"), "none");
+    expect(await local.findByText("Saved.")).toBeVisible();
+    expect(saves()).toEqual([expect.objectContaining({ local: null })]);
+  });
+
+  it("saves a text once, on Enter or when the owner leaves the field", async () => {
+    const saved = { ...EMPTY, local: { ...LOCAL, model: "smaller" } };
+    service({ "GET /ai/settings": { ...EMPTY, local: LOCAL }, "PUT /ai/settings": saved });
+    const user = show();
+    const local = await card("Local AI");
+    await user.type(local.getByLabelText("Model"), "er{Enter}");
+    expect(await local.findByText("Saved.")).toBeVisible();
+    await user.tab();
+    expect(saves()).toHaveLength(1);
+    expect(local.getByRole("button", { name: "Send a test question" })).toBeEnabled();
+  });
+
+  it("tests only what is saved", async () => {
     service({ "GET /ai/settings": { ...EMPTY, local: LOCAL } });
     const user = show();
     const local = await card("Local AI");
     await user.type(local.getByLabelText("Model"), "er");
     expect(local.getByRole("button", { name: "Send a test question" })).toBeDisabled();
-    expect(local.getByText("Save your changes before the test.")).toBeVisible();
+    expect(local.getByText("The test is possible when your changes are saved.")).toBeVisible();
   });
 
   it("explains a failure of the provider with its host", async () => {
@@ -159,10 +208,9 @@ describe("the page of the AI settings", () => {
     await user.click(cloud.getByRole("button", { name: /^Send a test question/ }));
     expect(await cloud.findByText("ai.example refused the key.")).toBeVisible();
     await user.type(cloud.getByLabelText(/^Key/), "new-key");
-    await user.click(cloud.getByRole("button", { name: "Save" }));
+    await user.tab();
     expect(await cloud.findByText("Saved.")).toBeVisible();
     expect(cloud.queryByText("ai.example refused the key.")).toBeNull();
-    expect(cloud.getByRole("button", { name: "Save" })).toHaveFocus();
   });
 
   it("shows the reason of a refused value", async () => {
@@ -173,7 +221,7 @@ describe("the page of the AI settings", () => {
     const user = show();
     const local = await card("Local AI");
     await user.type(local.getByLabelText("Model"), "x");
-    await user.click(local.getByRole("button", { name: "Save" }));
+    await user.tab();
     expect(await local.findByText(/^localhost:11434 is not on this machine/)).toBeVisible();
     expect(local.getByLabelText("Model")).toHaveValue("smallx");
   });
@@ -201,6 +249,21 @@ describe("the switch of each app", () => {
       cloudApps,
     });
   });
+});
+
+it("saves two quick switches one after the other", async () => {
+  let stored: SettingsView = { ...EMPTY, cloud: CLOUD };
+  vi.stubGlobal("fetch", async (_url: string, { method, body }: RequestInit) => {
+    await new Promise((done) => setTimeout(done, 5));
+    if (method === "PUT")
+      stored = { ...stored, cloudApps: JSON.parse(String(body)).cloudApps as CloudApps };
+    return Response.json(stored);
+  });
+  const user = show();
+  await user.click(await screen.findByLabelText("OrgMe may use the cloud AI"));
+  await user.click(screen.getByLabelText("reelbox may use the cloud AI"));
+  expect(await screen.findByText("Saved.")).toBeVisible();
+  expect(stored.cloudApps).toEqual({ ...OFF, orgme: true, reelbox: true });
 });
 
 it("keeps a switch that another page changed in the meantime", async () => {

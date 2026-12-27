@@ -16,7 +16,6 @@ export interface FormState {
   model: string;
   /** What the owner typed. Empty: the stored key stays. */
   key: string;
-  removeKey: boolean;
 }
 
 export const PROVIDER_CHOICES: Record<Place, readonly ProviderName[]> = {
@@ -43,19 +42,18 @@ export function firstAddress(place: Place, provider: ProviderName): string {
 }
 
 export function formOf(view: ProviderView | null): FormState {
-  if (!view) return { provider: "none", baseUrl: "", model: "", key: "", removeKey: false };
+  if (!view) return { provider: "none", baseUrl: "", model: "", key: "" };
   const { provider, baseUrl, model } = view;
-  return { provider, baseUrl, model, key: "", removeKey: false };
+  return { provider, baseUrl, model, key: "" };
 }
 
 /** The form after the owner chose another provider. */
 export function withProvider(place: Place, provider: FormState["provider"]): FormState {
   const baseUrl = provider === "none" ? "" : firstAddress(place, provider);
-  return { provider, baseUrl, model: "", key: "", removeKey: false };
+  return { provider, baseUrl, model: "", key: "" };
 }
 
 function keyOf(form: FormState): Pick<ProviderDraft, "apiKey"> {
-  if (form.removeKey) return { apiKey: null };
   return form.key.trim() ? { apiKey: form.key.trim() } : {};
 }
 
@@ -82,8 +80,32 @@ export function keepsStoredKey(form: FormState, stored: ProviderView | null): bo
   return (
     stored?.apiKeySet === true &&
     stored.provider === form.provider &&
-    stored.baseUrl === form.baseUrl.trim()
+    stored.baseUrl === plainAddress(form.baseUrl.trim())
   );
+}
+
+/** True when the form has each value that the service needs to store the provider. */
+export function isComplete(form: FormState, stored: ProviderView | null): boolean {
+  if (form.provider === "none") return true;
+  const hasKey = form.key.trim() !== "" || keepsStoredKey(form, stored);
+  return (
+    form.baseUrl.trim() !== "" &&
+    form.model.trim() !== "" &&
+    (form.provider !== "anthropic" || hasKey)
+  );
+}
+
+/**
+ * True when a save would delete the stored key, because it belongs to another
+ * provider or address. The key cannot be read again, so only a button does that.
+ */
+export function losesStoredKey(form: FormState, stored: ProviderView | null): boolean {
+  return stored?.apiKeySet === true && form.key.trim() === "" && !keepsStoredKey(form, stored);
+}
+
+/** The address as the service stores it, so a save does not look like another address. */
+export function plainAddress(address: string): string {
+  return address.replace(/\/+$/, "").replace(/\/v1$/, "");
 }
 
 /** The host of an address, or the text itself while it is no address. */
