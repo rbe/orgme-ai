@@ -130,6 +130,14 @@ function providerName(place: Place, body: JsonObject): ProviderName {
   return provider;
 }
 
+function isSameConnection(
+  stored: ProviderSettings | null,
+  provider: ProviderName,
+  baseUrl: string,
+): boolean {
+  return stored?.provider === provider && stored.baseUrl === baseUrl;
+}
+
 /** A stored key belongs to one provider at one address. It never goes to another one. */
 function keyToUse(
   given: string | null | undefined,
@@ -138,7 +146,7 @@ function keyToUse(
   stored: ProviderSettings | null,
 ): string | null {
   if (given !== undefined) return given;
-  return stored?.provider === provider && stored.baseUrl === baseUrl ? stored.apiKey : null;
+  return isSameConnection(stored, provider, baseUrl) ? (stored?.apiKey ?? null) : null;
 }
 
 /** Reads a provider without its model, as POST /settings/models sends it. */
@@ -147,14 +155,16 @@ export function parseConnection(
   body: unknown,
   stored: ProviderSettings | null,
   facts: ContainerFacts,
+  keepsStoredPlace = false,
 ): Omit<ProviderSettings, "model"> {
   if (!isObject(body)) throw new RequestError(400, `${place} is not an object.`);
   const provider = providerName(place, body);
   const url = parseAddress(
     provider === "anthropic" ? ANTHROPIC_ADDRESS : field(body, "baseUrl", place, "address-wrong"),
   );
-  assertPlace(place, url, facts);
   const baseUrl = plainAddress(url);
+  const unchanged = isSameConnection(stored, provider, baseUrl) && !body.apiKey;
+  if (!(keepsStoredPlace && unchanged)) assertPlace(place, url, facts);
   const apiKey = keyToUse(readKey(body, place), provider, baseUrl, stored);
   assertKeyIsSafe(place, url, apiKey);
   if (provider === "anthropic" && !apiKey)
@@ -169,7 +179,9 @@ function parseProvider(
   facts: ContainerFacts,
 ): ProviderSettings | null {
   if (body === null) return null;
-  const connection = parseConnection(place, body, stored, facts);
+  // Another copy of the service can have stored an address that this copy
+  // refuses. It must not block a save, and each request checks it again.
+  const connection = parseConnection(place, body, stored, facts, true);
   return { ...connection, model: field(objectOf(body), "model", place, "model-missing") };
 }
 
@@ -206,8 +218,25 @@ export function settingsView(settings: Settings): SettingsView {
   };
 }
 
-function storedProvider(value: unknown): ProviderSettings | null {
-  return isObject(value) ? (value as unknown as ProviderSettings) : null;
+function isStoredAddress(value: unknown): value is string {
+  if (typeof value !== "string" || !URL.canParse(value)) return false;
+  return ["http:", "https:"].includes(new URL(value).protocol);
+}
+
+function isStoredProvider(place: Place, value: unknown): value is ProviderSettings {
+  const { provider, baseUrl, model, apiKey } = objectOf(value);
+  if (!PROVIDERS[place].some((name) => name === provider)) return false;
+  if (!isStoredAddress(baseUrl) || typeof model !== "string") return false;
+  if (apiKey !== null && typeof apiKey !== "string") return false;
+  return !(place === "cloud" && apiKey && new URL(baseUrl).protocol === "http:");
+}
+
+// A wrong entry is not dropped, because the next save would lose its key.
+function storedProvider(place: Place, value: unknown): ProviderSettings | null {
+  if (value === undefined || value === null) return null;
+  if (isStoredProvider(place, value)) return value;
+  const problem = `${SETTINGS_FILE} holds a wrong ${place} AI. Correct the file or delete it.`;
+  throw new RequestError(500, problem, "settings-file");
 }
 
 function storedCloudApps(value: unknown): CloudApps {
@@ -242,8 +271,8 @@ export function readSettings(folder: string): Settings {
   }
   const stored = objectOf(parseFile(text));
   return {
-    local: storedProvider(stored.local),
-    cloud: storedProvider(stored.cloud),
+    local: storedProvider("local", stored.local),
+    cloud: storedProvider("cloud", stored.cloud),
     cloudApps: storedCloudApps(stored.cloudApps),
   };
 }

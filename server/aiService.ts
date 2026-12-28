@@ -136,6 +136,11 @@ export class AiService {
     // Another copy of the service can have stored a name that is not this machine here.
     if (place === "local" && !isOnThisMachine(new URL(settings.baseUrl), this.facts))
       throw aiError("unreachable", "not on this machine");
-    return ADAPTERS[settings.provider].answer(question, { settings, send: this.send, signal });
+    return ADAPTERS[settings.provider].answer(question, {
+      settings,
+      onThisMachine: place === "local",
+      send: this.send,
+      signal,
+    });
   }
 }

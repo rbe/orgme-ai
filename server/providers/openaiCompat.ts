@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { listOf, numberOf, objectOf, textOf, type JsonObject } from "../jsonValue.ts";
 import { readEvents, readJson } from "../outbound.ts";
 import { aiError } from "../requestError.ts";
-import { isLoopbackHost } from "../thisMachine.ts";
 import {
+  bearerHeaders,
   offeredTools,
   type AnswerFormat,
   type ChatEvent,
@@ -17,10 +18,6 @@ import {
 // machine, or a cloud provider.
 
 const FINISH_REASONS: readonly FinishReason[] = ["stop", "length", "tool_calls", "content_filter"];
-
-function headers(apiKey: string | null): Record<string, string> {
-  return apiKey ? { authorization: `Bearer ${apiKey}` } : {};
-}
 
 function openaiMessage(message: ChatMessage): JsonObject {
   if (message.role === "tool")
@@ -70,13 +67,16 @@ function answerLimit(question: ChatQuestion, hostname: string): JsonObject {
 }
 
 // Only a server on this machine takes this field. A cloud provider refuses it.
-function thinkingField(question: ChatQuestion, hostname: string): JsonObject {
-  if (question.think === undefined || !isLoopbackHost(hostname)) return {};
+function thinkingField(question: ChatQuestion, onThisMachine: boolean): JsonObject {
+  if (question.think === undefined || !onThisMachine) return {};
   return { chat_template_kwargs: { enable_thinking: question.think } };
 }
 
-function requestBody(question: ChatQuestion, model: string, baseUrl: string): JsonObject {
-  const { hostname } = new URL(baseUrl);
+function requestBody(
+  question: ChatQuestion,
+  { model, baseUrl }: { model: string; baseUrl: string },
+  onThisMachine: boolean,
+): JsonObject {
   return {
     model,
     stream: true,
@@ -88,23 +88,35 @@ function requestBody(question: ChatQuestion, model: string, baseUrl: string): Js
     top_p: question.topP,
     seed: question.seed,
     stop: question.stop.length > 0 ? question.stop : undefined,
-    ...answerLimit(question, hostname),
-    ...thinkingField(question, hostname),
+    ...answerLimit(question, new URL(baseUrl).hostname),
+    ...thinkingField(question, onThisMachine),
   };
 }
 
-function* toolEvents(value: unknown, started: Set<number>): Generator<ChatEvent> {
+/** The id of each started call by its index, in the order of the start. */
+type StartedCalls = Map<number, string>;
+
+// Some servers send no index. Then a new id starts a call, or a name without
+// an id, and each other part belongs to the last call.
+function callIndex(delta: JsonObject, name: string, started: StartedCalls): number {
+  const given = numberOf(delta.index);
+  if (given !== undefined) return given;
+  const id = textOf(delta.id);
+  const known = [...started].find(([, usedId]) => usedId === id);
+  if (known) return known[0];
+  const last = [...started.keys()].at(-1);
+  if (last !== undefined && !id && !name) return last;
+  return Math.max(-1, ...started.keys()) + 1;
+}
+
+function* toolEvents(value: unknown, started: StartedCalls): Generator<ChatEvent> {
   const delta = objectOf(value);
   const called = objectOf(delta.function);
-  const index = numberOf(delta.index) ?? 0;
+  const index = callIndex(delta, textOf(called.name), started);
   if (!started.has(index)) {
-    started.add(index);
-    yield {
-      type: "tool-start",
-      index,
-      id: textOf(delta.id) || `call_${index}`,
-      name: textOf(called.name),
-    };
+    const id = textOf(delta.id) || `call_${randomUUID()}`;
+    started.set(index, id);
+    yield { type: "tool-start", index, id, name: textOf(called.name) };
   }
   if (textOf(called.arguments))
     yield { type: "tool-arguments", index, text: textOf(called.arguments) };
@@ -118,7 +130,7 @@ function* usageEvents(value: unknown): Generator<ChatEvent> {
     yield { type: "usage", inputTokens, outputTokens };
 }
 
-function* deltaEvents(value: unknown, started: Set<number>): Generator<ChatEvent> {
+function* deltaEvents(value: unknown, started: StartedCalls): Generator<ChatEvent> {
   const delta = objectOf(value);
   const thinking = textOf(delta.reasoning_content) || textOf(delta.reasoning);
   if (thinking) yield { type: "thinking", text: thinking };
@@ -127,7 +139,7 @@ function* deltaEvents(value: unknown, started: Set<number>): Generator<ChatEvent
 }
 
 async function* readAnswer(events: AsyncIterable<unknown>): AsyncGenerator<ChatEvent> {
-  const started = new Set<number>();
+  const started: StartedCalls = new Map();
   let reason: FinishReason | undefined;
   for await (const event of events) {
     const part = objectOf(event);
@@ -145,18 +157,18 @@ export const openaiCompat: ProviderAdapter = {
     const answer = await send({
       method: "GET",
       url: `${settings.baseUrl}/v1/models`,
-      headers: headers(settings.apiKey),
+      headers: bearerHeaders(settings.apiKey),
       signal,
     });
     const { data } = objectOf(await readJson(answer));
     return listOf(data).map((model) => textOf(objectOf(model).id));
   },
-  async *answer(question, { settings, send, signal }) {
+  async *answer(question, { settings, onThisMachine, send, signal }) {
     const answer = await send({
       method: "POST",
       url: `${settings.baseUrl}/v1/chat/completions`,
-      headers: headers(settings.apiKey),
-      body: requestBody(question, settings.model, settings.baseUrl),
+      headers: bearerHeaders(settings.apiKey),
+      body: requestBody(question, settings, onThisMachine),
       signal,
     });
     yield* readAnswer(readEvents(answer));

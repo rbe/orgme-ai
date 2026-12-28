@@ -47,21 +47,28 @@ function requestOptions(request: OutboundRequest, url: URL, facts: ContainerFact
   };
 }
 
-function limitConnect(outgoing: http.ClientRequest): void {
+// Over https, the connection stands only after the TLS handshake. A reused
+// connection has no second handshake.
+function limitConnect(outgoing: http.ClientRequest, secure: boolean, limitMs: number): void {
   const timer = setTimeout(
     () => outgoing.destroy(Object.assign(new Error("no connection"), { code: "ETIMEDOUT" })),
-    CONNECT_LIMIT_MS,
+    limitMs,
   );
   const connected = () => clearTimeout(timer);
   outgoing.once("close", connected);
   outgoing.once("socket", (socket) => {
-    if (!socket.connecting) connected();
+    if (outgoing.reusedSocket) connected();
+    else if (secure) socket.once("secureConnect", connected);
+    else if (!socket.connecting) connected();
     else socket.once("connect", connected);
   });
 }
 
 /** Returns the function that asks a provider and answers only a status of 200. */
-export function providerSender(facts: ContainerFacts): SendToProvider {
+export function providerSender(
+  facts: ContainerFacts,
+  connectLimitMs = CONNECT_LIMIT_MS,
+): SendToProvider {
   return (request) =>
     new Promise((resolve, reject) => {
       const url = new URL(request.url);
@@ -72,8 +79,9 @@ export function providerSender(facts: ContainerFacts): SendToProvider {
           "content-type": "application/json",
           "content-length": String(Buffer.byteLength(body)),
         });
-      const outgoing = (url.protocol === "https:" ? https : http).request(options);
-      limitConnect(outgoing);
+      const secure = url.protocol === "https:";
+      const outgoing = (secure ? https : http).request(options);
+      limitConnect(outgoing, secure, connectLimitMs);
       outgoing.once("error", (error: NodeJS.ErrnoException) =>
         reject(aiError("unreachable", error.code)),
       );

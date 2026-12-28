@@ -58,16 +58,25 @@ export type ChatEvent =
 
 export interface ProviderCall {
   settings: ProviderSettings;
+  /** True for the local AI, which can take fields that a cloud provider refuses. */
+  onThisMachine: boolean;
   send: SendToProvider;
   signal: AbortSignal;
 }
 
 export interface ProviderAdapter {
-  listModels(call: Omit<ProviderCall, "settings"> & { settings: Connection }): Promise<string[]>;
+  listModels(
+    call: Omit<ProviderCall, "settings" | "onThisMachine"> & { settings: Connection },
+  ): Promise<string[]>;
   answer(question: ChatQuestion, call: ProviderCall): AsyncGenerator<ChatEvent>;
 }
 
 export type Connection = Omit<ProviderSettings, "model">;
+
+/** The header of a key for the API of Ollama or of OpenAI. */
+export function bearerHeaders(apiKey: string | null): Record<string, string> {
+  return apiKey ? { authorization: `Bearer ${apiKey}` } : {};
+}
 
 /** The tools that the model may use. */
 export function offeredTools(question: ChatQuestion): ToolDefinition[] {
