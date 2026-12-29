@@ -141,6 +141,68 @@ describe("Ollama", () => {
   });
 });
 
+describe("Ollama for the analysis of texts", () => {
+  it("gets each sampling value that an app pins", async () => {
+    provider.reply(lines({ done: true, done_reason: "stop" }));
+    const pinned = {
+      temperature: 0,
+      top_p: 1,
+      top_k: 0,
+      seed: 0,
+      repeat_penalty: 1,
+      presence_penalty: 0,
+      frequency_penalty: 0,
+    };
+    await ask("ollama", { ...HELLO, ...pinned, max_tokens: 8192, num_ctx: 16384, think: false });
+    expect(provider.seen[0].body).toMatchObject({
+      think: false,
+      options: { ...pinned, num_predict: 8192, num_ctx: 16384 },
+    });
+  });
+
+  it("says how long the model wrote, without its load", async () => {
+    provider.reply(lines({ done: true, eval_count: 9, eval_duration: 1_500_000_000 }));
+    expect((await ask("ollama", HELLO))[0]).toMatchObject({ outputTokens: 9, seconds: 1.5 });
+  });
+
+  it("drops the model without a question to it", async () => {
+    provider.reply(json({ done: true, done_reason: "unload" }));
+    await ADAPTERS.ollama.unload?.(call("ollama", null, "http://localhost:1"));
+    expect(provider.seen[0]).toMatchObject({
+      method: "POST",
+      url: "/api/generate",
+      body: { model: "m1", keep_alive: 0 },
+    });
+    expect(provider.seen[0].body).not.toHaveProperty("prompt");
+  });
+});
+
+describe("oMLX for the analysis of texts", () => {
+  it("gets the penalties of the OpenAI API and no value that only Ollama knows", async () => {
+    provider.reply(events({ choices: [{ delta: {}, finish_reason: "stop" }] }, "[DONE]"));
+    const pinned = { presence_penalty: 0, frequency_penalty: 0 };
+    await ask("openai-compat", { ...HELLO, ...pinned, top_k: 5, repeat_penalty: 1, num_ctx: 9 });
+    const { body } = provider.seen[0];
+    expect(body).toMatchObject(pinned);
+    for (const name of ["top_k", "repeat_penalty", "num_ctx"])
+      expect(body).not.toHaveProperty(name);
+  });
+
+  it("says how long the model wrote, without its load", async () => {
+    provider.reply(events({ choices: [], usage: { completion_tokens: 9, total_time: 1.5 } }));
+    expect(await ask("openai-compat", HELLO)).toEqual([
+      { type: "usage", inputTokens: undefined, outputTokens: 9, seconds: 1.5 },
+    ]);
+  });
+
+  it("drops the model on its own route", async () => {
+    provider.reply(json({ status: "ok" }));
+    await ADAPTERS["openai-compat"].unload?.(call("openai-compat", "k", "http://localhost:1"));
+    expect(provider.seen[0]).toMatchObject({ method: "POST", url: "/v1/models/m1/unload" });
+    expect(provider.seen[0].headers.authorization).toBe("Bearer k");
+  });
+});
+
 describe("a server with the API of OpenAI", () => {
   const STOP = { choices: [{ delta: {}, finish_reason: "stop" }] };
 

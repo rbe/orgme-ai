@@ -7,9 +7,11 @@ import type { ChatEvent, ChatQuestion } from "./providers/chat.ts";
 import { ADAPTERS } from "./providers/index.ts";
 import { aiError, RequestError } from "./requestError.ts";
 import {
+  assertModelIsLocal,
   parseConnection,
   parseSettings,
   readSettings,
+  runsInTheCloudOfOllama,
   settingsView,
   writeSettings,
   type ProviderSettings,
@@ -21,6 +23,7 @@ import { isOnThisMachine, type ContainerFacts } from "./thisMachine.ts";
 // (docs/adr/ADR-2026-12-26-dst.md).
 
 const MODEL_LIST_LIMIT_MS = 10_000;
+const UNLOAD_LIMIT_MS = 60_000;
 
 const TEST_QUESTION: ChatQuestion = {
   messages: [{ role: "user", content: "Answer with the one word: OK" }],
@@ -91,7 +94,10 @@ export class AiService {
       send: this.send,
       signal: limited,
     });
-    return { models: models.filter(Boolean).sort() };
+    const offered = models.filter(
+      (model) => model && !runsInTheCloudOfOllama(settings.provider, model),
+    );
+    return { models: offered.sort() };
   }
 
   /** Sends one fixed question to a stored provider. */
@@ -112,7 +118,7 @@ export class AiService {
       provider: settings.provider,
       model: settings.model,
       host: hostOf(settings),
-      external: place === "cloud",
+      external: place === "cloud" || runsInTheCloudOfOllama(settings.provider, settings.model),
     };
   }
 
@@ -127,15 +133,33 @@ export class AiService {
     };
   }
 
+  /** Frees the memory that the local AI of an app uses. The next question loads the model again. */
+  async unload(app: AiApp, signal: AbortSignal): Promise<{ model: string }> {
+    const { place, settings } = providerOfApp(readSettings(this.folder), app);
+    if (!settings) throw aiError("not-set-up");
+    const { unload } = ADAPTERS[settings.provider];
+    if (place === "cloud" || !unload)
+      throw new RequestError(409, "A cloud AI uses no memory of this machine.");
+    this.assertInPlace(place, settings);
+    const limited = AbortSignal.any([signal, AbortSignal.timeout(UNLOAD_LIMIT_MS)]);
+    await unload({ settings, send: this.send, signal: limited });
+    return { model: settings.model };
+  }
+
+  // Another copy of the service can have stored a name that is not this machine here.
+  private assertInPlace(place: Place, settings: ProviderSettings): void {
+    if (place === "local" && !isOnThisMachine(new URL(settings.baseUrl), this.facts))
+      throw aiError("unreachable", "not on this machine");
+    if (place === "local") assertModelIsLocal(settings.provider, settings.model);
+  }
+
   private ask(
     place: Place,
     settings: ProviderSettings,
     question: ChatQuestion,
     signal: AbortSignal,
   ) {
-    // Another copy of the service can have stored a name that is not this machine here.
-    if (place === "local" && !isOnThisMachine(new URL(settings.baseUrl), this.facts))
-      throw aiError("unreachable", "not on this machine");
+    this.assertInPlace(place, settings);
     return ADAPTERS[settings.provider].answer(question, {
       settings,
       onThisMachine: place === "local",

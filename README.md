@@ -6,7 +6,7 @@ You set the AI once, here. OrgMe and each app, such as ernaehrung, then ask it t
 - **Cloud AI:** Anthropic, or a provider with the API of OpenAI. An app uses it only when its own switch is on. All switches are off at the start. A request to the cloud also needs a button or a command of yours.
 - When the AI of an app fails, the app gets an error. The service does not ask the other AI.
 
-OrgMe and the apps do not use this service yet. That is the next step of the plan in `rbe/finanzdesk`.
+OrgMe, ernaehrung, and emailtodisk use this service. `make run` of each one starts it too.
 
 ## Run
 
@@ -40,9 +40,12 @@ With `ORGME_SUBSYSTEM_DIR` the service listens only on `https://127.0.0.1:4175`,
 | `GET /health`               | all    | name, version, contract version                             |
 | `GET /status`               | an app | which AI the app gets, and if a question leaves the machine |
 | `POST /v1/chat/completions` | an app | a question, in the shape of the OpenAI API                  |
+| `POST /model/unload`        | an app | frees the memory of the local model, for Ollama and oMLX    |
 | `GET`, `PUT /settings`      | OrgMe  | the settings, without the keys                              |
 | `POST /settings/models`     | OrgMe  | the models of a provider                                    |
 | `POST /settings/test`       | OrgMe  | one fixed test question                                     |
+
+A question may also hold `think`, `num_ctx`, `top_k`, and `repeat_penalty`, which are not in the OpenAI API. The last three are only for Ollama.
 
 [shared/openapi.json](shared/openapi.json) describes the routes.
 

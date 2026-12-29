@@ -182,6 +182,14 @@ const ROUTES: Record<string, Partial<Record<string, Route>>> = {
       sendJson(exchange.res, 200, exchange.parts.service.status(askingApp(exchange))),
   },
   [AI_CHAT_PATH]: { POST: chatRoute },
+  "/model/unload": {
+    POST: async (exchange) =>
+      sendJson(
+        exchange.res,
+        200,
+        await exchange.parts.service.unload(askingApp(exchange), exchange.signal),
+      ),
+  },
 };
 
 function sendPage({ req, res, parts }: Exchange, pathname: string): void {

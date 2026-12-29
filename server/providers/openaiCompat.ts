@@ -87,6 +87,8 @@ function requestBody(
     temperature: question.temperature,
     top_p: question.topP,
     seed: question.seed,
+    presence_penalty: question.presencePenalty,
+    frequency_penalty: question.frequencyPenalty,
     stop: question.stop.length > 0 ? question.stop : undefined,
     ...answerLimit(question, new URL(baseUrl).hostname),
     ...thinkingField(question, onThisMachine),
@@ -126,8 +128,9 @@ function* usageEvents(value: unknown): Generator<ChatEvent> {
   const usage = objectOf(value);
   const inputTokens = numberOf(usage.prompt_tokens);
   const outputTokens = numberOf(usage.completion_tokens);
-  if (inputTokens !== undefined || outputTokens !== undefined)
-    yield { type: "usage", inputTokens, outputTokens };
+  if (inputTokens === undefined && outputTokens === undefined) return;
+  // oMLX adds the time of the generation without the load of the model.
+  yield { type: "usage", inputTokens, outputTokens, seconds: numberOf(usage.total_time) };
 }
 
 function* deltaEvents(value: unknown, started: StartedCalls): Generator<ChatEvent> {
@@ -172,5 +175,16 @@ export const openaiCompat: ProviderAdapter = {
       signal,
     });
     yield* readAnswer(readEvents(answer));
+  },
+  // A route of oMLX. The API of OpenAI has none, so another server answers not-found.
+  async unload({ settings, send, signal }) {
+    const answer = await send({
+      method: "POST",
+      url: `${settings.baseUrl}/v1/models/${encodeURIComponent(settings.model)}/unload`,
+      headers: bearerHeaders(settings.apiKey),
+      body: {},
+      signal,
+    });
+    await readJson(answer);
   },
 };

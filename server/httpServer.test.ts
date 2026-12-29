@@ -275,6 +275,26 @@ describe("a chat answer", () => {
     expect(answer.json()).toMatchObject({ code: "not-found" });
   });
 
+  it("names the status with which the provider refused the request, and not its text", async () => {
+    const { asApp } = await serve({ local: LOCAL });
+    provider.reply(json({ error: "secret detail" }, 400));
+    const answer = await asApp("emailtodisk", chat, { body: HELLO });
+    expect(answer.status).toBe(502);
+    expect(answer.json()).toMatchObject({ code: "provider-error", providerStatus: 400 });
+    expect(answer.text).not.toContain("secret detail");
+    expect(log).toEqual(["emailtodisk /v1/chat/completions: 502 provider-error status 400"]);
+  });
+
+  it("says how long the model wrote, only when the provider says it", async () => {
+    const { asApp } = await serve({ local: LOCAL });
+    provider.reply(lines({ done: true, eval_count: 4, eval_duration: 2_000_000_000 }));
+    const timed = (await asApp("emailtodisk", chat, { body: HELLO })).json();
+    expect(timed).toMatchObject({ usage: { completion_tokens: 4, generation_seconds: 2 } });
+    provider.reply(FROM_OLLAMA);
+    const untimed = (await asApp("emailtodisk", chat, { body: HELLO })).text;
+    expect(untimed).not.toContain("generation_seconds");
+  });
+
   it("gives a tool call without arguments an empty object in the stream", async () => {
     const { asApp } = await serve({
       cloud: { ...CLOUD, provider: "anthropic" },
@@ -310,12 +330,32 @@ describe("a chat answer", () => {
   });
 });
 
+describe("the memory of the local model", () => {
+  const unload = "/model/unload";
+
+  it("is freed for the app that asks", async () => {
+    const { asApp } = await serve({ local: LOCAL });
+    provider.reply(json({ done: true }));
+    const answer = await asApp("emailtodisk", unload, { method: "POST" });
+    expect([answer.status, answer.json()]).toEqual([200, { model: "small" }]);
+    expect(provider.seen[0].body).toMatchObject({ model: "small", keep_alive: 0 });
+  });
+
+  it("is not asked for when the app uses the cloud AI or has none", async () => {
+    const onCloud = await serve({ local: LOCAL, cloud: CLOUD, cloudFor: ["emailtodisk"] });
+    expect((await onCloud.asApp("emailtodisk", unload, { method: "POST" })).status).toBe(409);
+    const without = await serve();
+    expect((await without.asApp("emailtodisk", unload, { method: "POST" })).status).toBe(422);
+    expect(provider.seen).toEqual([]);
+  });
+});
+
 describe("the log and the other paths", () => {
   it("names the app, the place, and the code, and no question and no key", async () => {
     const { asApp } = await serve({ cloud: CLOUD, cloudFor: ["reelbox"] });
     provider.reply(json({ error: "private detail" }, 401));
     await asApp("reelbox", chat, { body: HELLO, headers: OWNER });
-    expect(log).toEqual(["reelbox /v1/chat/completions: 502 rejected-key"]);
+    expect(log).toEqual(["reelbox /v1/chat/completions: 502 rejected-key status 401"]);
   });
 
   it("has one line for an unexpected failure, with its place and without its message", async () => {

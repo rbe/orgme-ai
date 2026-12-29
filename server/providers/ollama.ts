@@ -50,6 +50,10 @@ function options(question: ChatQuestion): JsonObject {
     num_predict: question.maxTokens,
     temperature: question.temperature,
     top_p: question.topP,
+    top_k: question.topK,
+    repeat_penalty: question.repeatPenalty,
+    presence_penalty: question.presencePenalty,
+    frequency_penalty: question.frequencyPenalty,
     seed: question.seed,
     stop: question.stop.length > 0 ? question.stop : undefined,
   };
@@ -82,11 +86,18 @@ function* toolEvents(call: unknown, index: number): Generator<ChatEvent> {
   yield { type: "tool-arguments", index, text: JSON.stringify(called.arguments ?? {}) };
 }
 
+/** The time of the generation alone. Ollama counts in nanoseconds, and the load of the model apart. */
+function generationSeconds(part: JsonObject): number | undefined {
+  const nanoseconds = numberOf(part.eval_duration);
+  return nanoseconds === undefined ? undefined : nanoseconds / 1e9;
+}
+
 function* endEvents(part: JsonObject, calledTool: boolean): Generator<ChatEvent> {
   yield {
     type: "usage",
     inputTokens: numberOf(part.prompt_eval_count),
     outputTokens: numberOf(part.eval_count),
+    seconds: generationSeconds(part),
   };
   if (part.done_reason === "length") yield { type: "end", reason: "length" };
   else yield { type: "end", reason: calledTool ? "tool_calls" : "stop" };
@@ -126,5 +137,16 @@ export const ollama: ProviderAdapter = {
       signal,
     });
     yield* readAnswer(readLines(answer));
+  },
+  // A request without a prompt generates nothing, and keep_alive 0 drops the model after it.
+  async unload({ settings, send, signal }) {
+    const answer = await send({
+      method: "POST",
+      url: `${settings.baseUrl}/api/generate`,
+      headers: bearerHeaders(settings.apiKey),
+      body: { model: settings.model, keep_alive: 0, stream: false },
+      signal,
+    });
+    await readJson(answer);
   },
 };

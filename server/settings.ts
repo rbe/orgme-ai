@@ -172,6 +172,24 @@ export function parseConnection(
   return { provider, baseUrl, apiKey };
 }
 
+/**
+ * Whether the Ollama of this machine hands the model to the cloud of Ollama. Ollama marks such
+ * a model in its tag, as in gpt-oss:120b-cloud and qwen3.5:cloud.
+ */
+export function runsInTheCloudOfOllama(provider: ProviderName, model: string): boolean {
+  return provider === "ollama" && /:(.*-)?cloud$/i.test(model.trim());
+}
+
+/** The local AI is on this machine, and so is its model. */
+export function assertModelIsLocal(provider: ProviderName, model: string): void {
+  if (runsInTheCloudOfOllama(provider, model))
+    throw new RequestError(
+      400,
+      `${model} runs in the cloud of Ollama. The local AI needs a model of this machine.`,
+      "model-not-local",
+    );
+}
+
 function parseProvider(
   place: Place,
   body: unknown,
@@ -182,7 +200,9 @@ function parseProvider(
   // Another copy of the service can have stored an address that this copy
   // refuses. It must not block a save, and each request checks it again.
   const connection = parseConnection(place, body, stored, facts, true);
-  return { ...connection, model: field(objectOf(body), "model", place, "model-missing") };
+  const model = field(objectOf(body), "model", place, "model-missing");
+  if (place === "local") assertModelIsLocal(connection.provider, model);
+  return { ...connection, model };
 }
 
 function parseCloudApps(body: unknown): CloudApps {

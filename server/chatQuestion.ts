@@ -10,7 +10,8 @@ import type {
 import { RequestError } from "./requestError.ts";
 
 // Reads the body of POST /v1/chat/completions, which has the shape of the
-// OpenAI API. Two fields are not in that API: think, and num_ctx.
+// OpenAI API. Four fields are not in that API: think, num_ctx, top_k, and
+// repeat_penalty.
 
 export interface ChatRequest {
   question: ChatQuestion;
@@ -133,6 +134,10 @@ function parseQuestion(body: JsonObject): ChatQuestion {
     temperature: optional(body, "temperature", numberOf),
     topP: optional(body, "top_p", numberOf),
     seed: optional(body, "seed", numberOf),
+    presencePenalty: optional(body, "presence_penalty", numberOf),
+    frequencyPenalty: optional(body, "frequency_penalty", numberOf),
+    topK: optional(body, "top_k", numberOf),
+    repeatPenalty: optional(body, "repeat_penalty", numberOf),
     think: optional(body, "think", asBoolean),
     contextSize: optional(body, "num_ctx", numberOf),
   };

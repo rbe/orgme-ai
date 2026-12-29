@@ -30,6 +30,7 @@ export const SETTINGS_ERROR_CODES = [
   "key-missing",
   "key-needs-https",
   "model-missing",
+  "model-not-local",
   "settings-file",
 ] as const;
 

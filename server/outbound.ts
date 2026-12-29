@@ -91,7 +91,8 @@ export function providerSender(
           return;
         }
         answer.destroy();
-        reject(aiError(codeOfStatus(answer.statusCode ?? 0)));
+        const status = answer.statusCode ?? 0;
+        reject(aiError(codeOfStatus(status), `status ${status}`, status));
       });
       outgoing.end(body);
     });

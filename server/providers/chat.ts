@@ -39,6 +39,12 @@ export interface ChatQuestion {
   temperature?: number;
   topP?: number;
   seed?: number;
+  presencePenalty?: number;
+  frequencyPenalty?: number;
+  /** For Ollama. */
+  topK?: number;
+  /** For Ollama. */
+  repeatPenalty?: number;
   /** Turns the thinking of the model on or off. Left out: the model decides. */
   think?: boolean;
   /** The context size in tokens, for Ollama. */
@@ -53,7 +59,7 @@ export type ChatEvent =
   | { type: "thinking"; text: string }
   | { type: "tool-start"; index: number; id: string; name: string }
   | { type: "tool-arguments"; index: number; text: string }
-  | { type: "usage"; inputTokens?: number; outputTokens?: number }
+  | { type: "usage"; inputTokens?: number; outputTokens?: number; seconds?: number }
   | { type: "end"; reason: FinishReason };
 
 export interface ProviderCall {
@@ -64,11 +70,16 @@ export interface ProviderCall {
   signal: AbortSignal;
 }
 
+/** A question about a server and not to its model. */
+type ServerCall<Settings> = Omit<ProviderCall, "settings" | "onThisMachine"> & {
+  settings: Settings;
+};
+
 export interface ProviderAdapter {
-  listModels(
-    call: Omit<ProviderCall, "settings" | "onThisMachine"> & { settings: Connection },
-  ): Promise<string[]>;
+  listModels(call: ServerCall<Connection>): Promise<string[]>;
   answer(question: ChatQuestion, call: ProviderCall): AsyncGenerator<ChatEvent>;
+  /** Frees the memory of the model. Only a server on this machine holds one for the owner. */
+  unload?(call: ServerCall<ProviderSettings>): Promise<void>;
 }
 
 export type Connection = Omit<ProviderSettings, "model">;
