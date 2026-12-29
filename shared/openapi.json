@@ -769,6 +769,7 @@
               "key-missing",
               "key-needs-https",
               "model-missing",
+              "model-not-local",
               "settings-file"
             ]
           },

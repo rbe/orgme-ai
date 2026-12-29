@@ -7,9 +7,11 @@ import type { ChatEvent, ChatQuestion } from "./providers/chat.ts";
 import { ADAPTERS } from "./providers/index.ts";
 import { aiError, RequestError } from "./requestError.ts";
 import {
+  assertModelIsLocal,
   parseConnection,
   parseSettings,
   readSettings,
+  runsInTheCloudOfOllama,
   settingsView,
   writeSettings,
   type ProviderSettings,
@@ -92,7 +94,10 @@ export class AiService {
       send: this.send,
       signal: limited,
     });
-    return { models: models.filter(Boolean).sort() };
+    const offered = models.filter(
+      (model) => model && !runsInTheCloudOfOllama(settings.provider, model),
+    );
+    return { models: offered.sort() };
   }
 
   /** Sends one fixed question to a stored provider. */
@@ -113,7 +118,7 @@ export class AiService {
       provider: settings.provider,
       model: settings.model,
       host: hostOf(settings),
-      external: place === "cloud",
+      external: place === "cloud" || runsInTheCloudOfOllama(settings.provider, settings.model),
     };
   }
 
@@ -145,6 +150,7 @@ export class AiService {
   private assertInPlace(place: Place, settings: ProviderSettings): void {
     if (place === "local" && !isOnThisMachine(new URL(settings.baseUrl), this.facts))
       throw aiError("unreachable", "not on this machine");
+    if (place === "local") assertModelIsLocal(settings.provider, settings.model);
   }
 
   private ask(

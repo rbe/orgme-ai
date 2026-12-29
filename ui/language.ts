@@ -85,6 +85,8 @@ const TEXTS = {
     "code_key-missing": "Anthropic needs a key.",
     "code_key-needs-https": "A key goes to another machine only over https. Change the address.",
     "code_model-missing": "Type or choose a model.",
+    "code_model-not-local":
+      "Ollama sends this model to its cloud, so it is no local AI. Choose a model without cloud in its name.",
     "code_settings-file":
       "The AI service cannot read or write settings.json in its settings folder. Correct the file or delete it.",
     noAnswer: "The AI service does not answer. Check that its container runs.",
@@ -173,6 +175,8 @@ const TEXTS = {
     "code_key-needs-https":
       "Ein Schlüssel geht nur über https an einen anderen Rechner. Ändern Sie die Adresse.",
     "code_model-missing": "Geben Sie ein Modell ein oder wählen Sie eines.",
+    "code_model-not-local":
+      "Ollama schickt dieses Modell an seine Cloud, also ist es keine lokale KI. Wählen Sie ein Modell ohne cloud im Namen.",
     "code_settings-file":
       "Der KI-Dienst kann settings.json in seinem Ordner nicht lesen oder schreiben. Korrigieren oder löschen Sie die Datei.",
     noAnswer: "Der KI-Dienst antwortet nicht. Prüfen Sie, ob sein Container läuft.",
