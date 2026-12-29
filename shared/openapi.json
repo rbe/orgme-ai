@@ -630,6 +630,93 @@
           }
         }
       }
+    },
+    "/model/unload": {
+      "post": {
+        "operationId": "unloadModel",
+        "summary": "Free the memory of the local model of the asking app",
+        "description": "The next question loads the model again. Ollama and oMLX can do it.",
+        "responses": {
+          "200": {
+            "description": "The model server took the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnloadedModel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The app uses the cloud AI, which holds no model on this machine.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No AI is set up. The code is not-set-up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider failed. The code names the kind of the failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -684,6 +771,10 @@
               "model-missing",
               "settings-file"
             ]
+          },
+          "providerStatus": {
+            "type": "integer",
+            "description": "The HTTP status with which the provider refused the request. After 400, an app can ask in another form, such as without a JSON schema."
           }
         }
       },
@@ -1099,6 +1190,14 @@
           "seed": {
             "type": "integer"
           },
+          "presence_penalty": {
+            "type": "number",
+            "description": "The service leaves it out for anthropic."
+          },
+          "frequency_penalty": {
+            "type": "number",
+            "description": "The service leaves it out for anthropic."
+          },
           "think": {
             "type": "boolean",
             "description": "Not in the OpenAI API. Turns the thinking of the model on or off."
@@ -1106,6 +1205,14 @@
           "num_ctx": {
             "type": "integer",
             "description": "Not in the OpenAI API. The context size for Ollama."
+          },
+          "top_k": {
+            "type": "integer",
+            "description": "Not in the OpenAI API. Only for Ollama."
+          },
+          "repeat_penalty": {
+            "type": "number",
+            "description": "Not in the OpenAI API. Only for Ollama."
           }
         }
       },
@@ -1177,8 +1284,21 @@
               },
               "total_tokens": {
                 "type": "integer"
+              },
+              "generation_seconds": {
+                "type": "number",
+                "description": "Not in the OpenAI API. How long the model wrote, without its load. Missing when the provider does not say it."
               }
             }
+          }
+        }
+      },
+      "UnloadedModel": {
+        "type": "object",
+        "required": ["model"],
+        "properties": {
+          "model": {
+            "type": "string"
           }
         }
       }

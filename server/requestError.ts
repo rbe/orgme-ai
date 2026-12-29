@@ -9,13 +9,22 @@ export class RequestError extends Error {
   readonly code: ErrorCode | undefined;
   /** The code of Node for the cause, such as ECONNREFUSED. Only the log has it. */
   readonly cause: string | undefined;
+  /** The status with which the provider refused the request. An app can ask in another form after 400. */
+  readonly providerStatus: number | undefined;
 
-  constructor(status: number, message: string, code?: ErrorCode, cause?: string) {
+  constructor(
+    status: number,
+    message: string,
+    code?: ErrorCode,
+    cause?: string,
+    providerStatus?: number,
+  ) {
     super(message);
     this.name = "RequestError";
     this.status = status;
     this.code = code;
     this.cause = cause;
+    this.providerStatus = providerStatus;
   }
 }
 
@@ -30,11 +39,21 @@ const AI_ERROR_TEXT: Record<AiErrorCode, string> = {
 };
 
 /** One of the failures of rule 18 of the contract. It holds no text of the provider. */
-export function aiError(code: AiErrorCode, cause?: string): RequestError {
-  return new RequestError(AI_ERROR_STATUS[code], AI_ERROR_TEXT[code], code, cause);
+export function aiError(code: AiErrorCode, cause?: string, providerStatus?: number): RequestError {
+  return new RequestError(AI_ERROR_STATUS[code], AI_ERROR_TEXT[code], code, cause, providerStatus);
+}
+
+interface ErrorBody {
+  error: string;
+  code?: ErrorCode;
+  providerStatus?: number;
 }
 
 /** The JSON body of an answer with a status of 400 or more. */
-export function errorBody(error: RequestError): { error: string; code?: ErrorCode } {
-  return error.code ? { error: error.message, code: error.code } : { error: error.message };
+export function errorBody({ message, code, providerStatus }: RequestError): ErrorBody {
+  return {
+    error: message,
+    ...(code && { code }),
+    ...(providerStatus && { providerStatus }),
+  };
 }

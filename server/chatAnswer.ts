@@ -17,6 +17,8 @@ interface Usage {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
+  /** Not in the OpenAI API: how long the model wrote, without its load. Missing when unknown. */
+  generation_seconds?: number;
 }
 
 function answerHead(model: string): AnswerHead {
@@ -26,18 +28,21 @@ function answerHead(model: string): AnswerHead {
 class TokenCount {
   private input = 0;
   private output = 0;
+  private seconds: number | undefined;
 
   add(event: ChatEvent & { type: "usage" }): void {
     this.input = event.inputTokens ?? this.input;
     this.output = event.outputTokens ?? this.output;
+    this.seconds = event.seconds ?? this.seconds;
   }
 
   usage(): Usage {
-    return {
+    const tokens = {
       prompt_tokens: this.input,
       completion_tokens: this.output,
       total_tokens: this.input + this.output,
     };
+    return this.seconds === undefined ? tokens : { ...tokens, generation_seconds: this.seconds };
   }
 }
 
