@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Fail when a skill text names a path or a Make target that does not exist.
+"""Fail when a skill text names a missing path or target, or a rule import is missing.
 
 A SKILL.md and a reference file of an installed skill may name a path
 under skills/r-<name>/ or .claude/skills/r-<name>/, and a `make <target>`.
 This check reads the text and the makefiles of the repository, and it
-prints each name that points to nothing.
+prints each name that points to nothing. In a product repository it also
+fails when CLAUDE.md does not import the general rules exactly once, or
+when it lists the skills or the stages, which the general rules cover.
 """
 
 import os
@@ -19,6 +21,11 @@ CODE_PATTERN = re.compile(r"`([^`\n]+)`")
 TARGET_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]*$")
 NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 DEFINITION_PATTERN = re.compile(r"^([^\s#:=$%(][^:=#]*?)\s*:(?![=:])")
+ENTRY_FILE = "CLAUDE.md"
+RULES_IMPORT = "@.claude/skills/r-project-setup/rules.md"
+SKILL_PATTERN = re.compile(r"`(r-[a-z-]+)`")
+# The four stages are the shortest list that repeats the general rules.
+SKILL_LIST_LENGTH = 4
 SKIPPED_DIRECTORIES = {".git", "build", "node_modules", "apm_modules"}
 PLACEHOLDER_CHARACTERS = "<*{[$"
 # A skill text may name a target that an optional skill defines. A product
@@ -29,9 +36,11 @@ OPTIONAL_SKILL_TARGETS = {
         "ci",
         "ci-status",
         "image",
+        "merge-check",
         "pull-request",
         "pull-request-merge",
         "publish-container",
+        "release-tag",
         "report",
         "run",
         "version",
@@ -163,13 +172,44 @@ def uninstalled_targets(directory):
     return set().union(*owned.values()) if owned else set()
 
 
+def import_problems(text):
+    """The faults of the line that imports the general rules."""
+    count = [line.strip() for line in text.splitlines()].count(RULES_IMPORT)
+    if count == 1:
+        return []
+    return [f"{ENTRY_FILE}: the line {RULES_IMPORT} must stand once, found {count}"]
+
+
+def skill_list_problems(text):
+    """The paragraphs that list the stages or the installed skills."""
+    errors = []
+    number = 1
+    for paragraph in text.split("\n\n"):
+        if len(set(SKILL_PATTERN.findall(paragraph))) >= SKILL_LIST_LENGTH:
+            start = number + len(paragraph) - len(paragraph.lstrip("\n"))
+            errors.append(
+                f"{ENTRY_FILE}:{start}: delete this list of skills, "
+                "because the imported rules.md covers it"
+            )
+        number += paragraph.count("\n") + 2
+    return errors
+
+
+def entry_file_problems(root):
+    entry = root / ENTRY_FILE
+    if not entry.is_file():
+        return [f"{ENTRY_FILE}: the file is missing"]
+    text = entry.read_text(encoding="utf-8")
+    return import_problems(text) + skill_list_problems(text)
+
+
 def problems(root):
     directory = skill_directory(root)
     strict = directory == root / "skills"
     targets = defined_targets(root)
     if not strict:
         targets |= uninstalled_targets(directory)
-    errors = []
+    errors = [] if strict else entry_file_problems(root)
     for path in text_files(directory):
         shown = path.relative_to(root)
         text = path.read_text(encoding="utf-8")
