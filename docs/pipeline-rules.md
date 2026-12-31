@@ -13,6 +13,8 @@ The rules of the pipeline stand once, in the skills `r-project-setup` (the Make 
 
 `npm ci` installs `@rbe/orgme-contract` and `@rbe/orgme-ui` from their public repositories. Thus `make setup` needs no `DEPS_TOKEN`.
 
+`TAG_VERSION_FILE` names `package.json`. After a merge to the default branch that raises the version there, the CI job `release-tag` creates the tag `vX.Y.Z`. The tag starts no workflow.
+
 Vite puts the server and the packages that it imports into one file. Thus the image has no `node_modules`.
 
 ## Divergences
