@@ -135,18 +135,24 @@ function useSettings(apiBase: string) {
   return { loaded, reload };
 }
 
+export interface AiSettingsPageProps extends SubsystemPageProps {
+  /** Set by a shell that has its own switch. The page follows it and shows no switch. */
+  language?: Language;
+}
+
 /** The page where the owner sets the AI. OrgMe shows it, and the service alone shows it too. */
-export function AiSettingsPage({ apiBase }: SubsystemPageProps) {
-  const [language, setLanguage] = useState<Language>(initialLanguage);
+export function AiSettingsPage({ apiBase, language: ofShell }: AiSettingsPageProps) {
+  const [chosen, setChosen] = useState<Language>(initialLanguage);
+  const language = ofShell ?? chosen;
   const t = useMemo(() => translator(language), [language]);
   const { loaded, reload } = useSettings(apiBase);
   const choose = (next: Language) => {
     rememberLanguage(next);
-    setLanguage(next);
+    setChosen(next);
   };
   return (
     <div className="orgme-ai" lang={language}>
-      <LanguageSwitch language={language} choose={choose} t={t} />
+      {!ofShell && <LanguageSwitch language={language} choose={choose} t={t} />}
       <PageHead title={t("title")} sub={t("intro")} />
       {!loaded && <p role="status">{t("loading")}</p>}
       {loaded && "problem" in loaded && (
