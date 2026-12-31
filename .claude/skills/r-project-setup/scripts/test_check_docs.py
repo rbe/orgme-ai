@@ -4,6 +4,7 @@
 import importlib.util
 import io
 import os
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -29,6 +30,7 @@ def product(root, skill_text, makefile=""):
     write(root, ".claude/skills/r-alpha/index.mk", "toon:\n\techo toon\n")
     write(root, ".claude/skills/r-beta/SKILL.md", "---\nname: r-beta\n---\n")
     write(root, "Makefile", makefile)
+    write(root, "CLAUDE.md", f"# Orders\n\n{check_docs.RULES_IMPORT}\n")
 
 
 class CheckDocsTest(unittest.TestCase):
@@ -178,6 +180,95 @@ class CheckDocsTest(unittest.TestCase):
     def test_the_skills_of_this_collection_name_no_missing_path_or_target(self):
         """id: R-111"""
         self.assertEqual(check_docs.problems(ROOT), [])
+
+    def test_a_project_without_one_language_skill_has_no_drift(self):
+        """id: R-111"""
+        for left_out in ("r-go", "r-jvm", "r-node", "r-python", "r-shell"):
+            with self.subTest(left_out), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                shutil.copytree(
+                    ROOT / "skills",
+                    root / ".claude" / "skills",
+                    ignore=shutil.ignore_patterns(left_out, "__pycache__"),
+                )
+                shutil.copy(
+                    ROOT / "skills/r-project-setup/templates/CLAUDE.md",
+                    root / "CLAUDE.md",
+                )
+                self.assertEqual(check_docs.problems(root), [])
+
+    def test_a_project_whose_entry_file_does_not_import_the_rules_once_fails(self):
+        """id: R-111"""
+        line = check_docs.RULES_IMPORT
+        for text, count in (
+            ("# Orders\n", 0),
+            (f"See `{line}`.\n", 0),
+            (f"{line}\n\n{line}\n", 2),
+        ):
+            with self.subTest(text), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                product(root, "")
+                write(root, "CLAUDE.md", text)
+                self.assertEqual(
+                    check_docs.problems(root),
+                    [f"CLAUDE.md: the line {line} must stand once, found {count}"],
+                )
+
+    def entry_file_errors(self, paragraph):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            product(root, "")
+            write(
+                root,
+                "CLAUDE.md",
+                f"# Orders\n\n{paragraph}\n\n{check_docs.RULES_IMPORT}\n",
+            )
+            return check_docs.problems(root)
+
+    def test_an_entry_file_that_lists_the_stages_or_the_skills_fails(self):
+        """id: R-2026-12-31-ycc"""
+        names = ("r-plan", "r-develop", "r-review", "r-release")
+        for paragraph in (
+            "Stages: " + ", ".join(f"`{name}`" for name in names) + ".",
+            "\n".join(f"- `{name}`" for name in names),
+        ):
+            with self.subTest(paragraph):
+                self.assertEqual(
+                    self.entry_file_errors(paragraph),
+                    [
+                        "CLAUDE.md:3: delete this list of skills, "
+                        "because the imported rules.md covers it"
+                    ],
+                )
+
+    def test_the_message_names_the_first_line_of_the_list(self):
+        """id: R-2026-12-31-ycc"""
+        before = "Orders are\nread here.\n\n\n"
+        errors = self.entry_file_errors(
+            before + "Skills:\n`r-plan`, `r-develop`,\n`r-review`, `r-release`."
+        )
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("CLAUDE.md:7: "), errors)
+
+    def test_an_entry_file_that_names_a_few_skills_passes(self):
+        """id: R-2026-12-31-ycc"""
+        for paragraph in (
+            "`r-plan`, `r-develop`, and `r-review` load `corpus-check`.",
+            "`r-plan` asks. `r-plan` plans. `r-plan` waits. `r-plan` ends.",
+            "`r-plan` and `r-develop`.\n\n`r-review` and `r-release`.",
+        ):
+            with self.subTest(paragraph):
+                self.assertEqual(self.entry_file_errors(paragraph), [])
+
+    def test_a_project_without_an_entry_file_fails(self):
+        """id: R-111"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            product(root, "")
+            (root / "CLAUDE.md").unlink()
+            self.assertEqual(
+                check_docs.problems(root), ["CLAUDE.md: the file is missing"]
+            )
 
     def test_the_makefiles_run_check_docs_before_the_tests(self):
         """id: R-111"""
