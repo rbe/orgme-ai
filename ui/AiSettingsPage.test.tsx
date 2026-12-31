@@ -355,6 +355,18 @@ describe("the page around the settings", () => {
     expect(await screen.findByRole("heading", { name: "Local AI" })).toBeVisible();
   });
 
+  it("follows the language of a shell at once and shows no switch of its own", async () => {
+    service({ "GET /ai/settings": EMPTY });
+    const { rerender } = render(<AiSettingsPage apiBase="/ai" language="de" />);
+    const local = await card("Lokale KI");
+    await userEvent.selectOptions(local.getByLabelText("Anbieter"), "ollama");
+    expect(screen.queryByRole("button", { name: "English" })).toBeNull();
+    rerender(<AiSettingsPage apiBase="/ai" language="en" />);
+    // What the owner typed stays.
+    expect((await card("Local AI")).getByLabelText("Provider")).toHaveValue("ollama");
+    expect(window.localStorage.getItem("orgme-ai.language")).toBe("en");
+  });
+
   it("has every text in both languages and keeps the choice", async () => {
     expect(missingKeys()).toEqual([]);
     for (const code of SETTINGS_ERROR_CODES) expect(isTextKey(`code_${code}`)).toBe(true);

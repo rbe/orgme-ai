@@ -6,6 +6,7 @@ import { AiSettingsPage } from "./AiSettingsPage.tsx";
 import "./styles.css";
 
 export { AiSettingsPage };
+export type { AiSettingsPageProps } from "./AiSettingsPage.tsx";
 
 /** The pages. Each path is relative to the mount place. */
 export const routes: SubsystemRoute[] = [{ path: "", Page: AiSettingsPage }];
