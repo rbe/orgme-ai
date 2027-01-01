@@ -42,4 +42,24 @@ The server got `server/toolBox.ts` with one module for each source in `server/to
 
 ## Review
 
-Not invoked yet.
+The six gates passed in the cloud session (`make gates TOOLS=host`), and no test was skipped. `make image-ci` built the image with Podman, and its smoke check passed. Not run: a request of Web Fetch and of Brave Search to the real internet, because the cloud session reaches it only through a proxy.
+
+- security: `r-security-check` found 3 points, all fixed: a limit for the text, the depth, and the time of a web page, and a check of the key before each request.
+- privacy: `r-privacy-check` found 1 point. The text of an error that an MCP server answers goes to the model, which the line `Decided:` above explains. The page now says that the last text of a note stays in `.previous`.
+- ux-ui-design: `r-ux-ui-design-check` found 4 points, all fixed: an unsaved key stays in its field, the focus moves to a field that stays, a refusal stands at its field, and `CLAUDE.md` names the UI languages. Contrast was not measured, because the colours are tokens of `@rbe/orgme-ui`.
+- api-design: `r-api-design-check` found 3 points, all fixed: the time limit answers 502, each answer has at most 20,000 characters, and `server/openapi.test.ts` compares answers with `shared/openapi.json`.
+- observability: one line for each failure with a status, without an argument or an address. `server/httpServer.test.ts` reads the lines.
+- performance: no gain is claimed. A web page blocks the service for at most one second, `server/tools/pageText.test.ts`.
+- `r-reviewer` found 10 points, and its second read 3 open parts and 2 new points. All are fixed.
+- Rules under "Gates", names, and the pattern: one module for each source, and only `server/outbound.ts` opens a connection. No break found.
+- plan: proven: three built-in tools and own servers by address, `server/toolBox.test.ts` and `server/tools/mcpServer.test.ts`.
+- plan: proven: one switch for each source and app, off at the start, `server/toolBox.test.ts` and `ui/ToolsCard.test.tsx`.
+- plan: proven: an external call needs the header of the owner action, `server/httpServer.test.ts`.
+- plan: proven: no key in an answer or a log line, `server/httpServer.test.ts` and `server/toolSettings.test.ts`.
+- plan: proven: Web Fetch connects only to the public address that it checked, `server/tools/webFetch.test.ts` and `server/outbound.test.ts`.
+- plan: proven: one call, no second try, and no redirect to another address, `server/tools/mcpServer.test.ts`.
+- plan: proven: the rules for the notes, `server/tools/memory.test.ts`.
+- plan: proven: the limit of 30 tools and of 25 seconds, `server/toolBox.test.ts`.
+- plan: proven: the card in German and English with its empty and error case, `ui/ToolsCard.test.tsx` and a look at the built page in a browser at 900 and 375 pixels.
+
+regression: none, this change fixes no fault.
