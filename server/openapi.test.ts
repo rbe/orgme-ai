@@ -1,5 +1,7 @@
 // id: ADR-2027-01-01-enk
+// id: ADR-2026-12-26-dst
 import { fromJsonSchema } from "@modelcontextprotocol/server";
+import { AI_APPS } from "@rbe/orgme-contract";
 import { expect, it } from "vitest";
 import openapi from "../shared/openapi.json" with { type: "json" };
 import { ON_THE_MACHINE } from "./testing/fakeProvider.ts";
@@ -50,4 +52,24 @@ it("describes what the routes of the tools answer", async () => {
   const answer = await box.call("orgme", "memory_find", {}, false, signal);
   expect(await problems("ToolAnswer", answer)).toEqual([]);
   expect(await problems("ToolAnswer", { text: 7 })).not.toEqual([]);
+});
+
+/** Each list of texts in the contract file that names an app and its neighbours. */
+function appLists(value: unknown): string[][] {
+  if (Array.isArray(value)) {
+    const isAppList = value.includes("orgme") && value.length > 1;
+    return isAppList ? [value as string[]] : value.flatMap(appLists);
+  }
+  if (typeof value !== "object" || value === null) return [];
+  return Object.values(value).flatMap(appLists);
+}
+
+it("names each app of the contract in every list of apps", () => {
+  const apps = [...AI_APPS].sort();
+  const { required, properties } = openapi.components.schemas.CloudApps;
+  expect([...required].sort()).toEqual(apps);
+  expect(Object.keys(properties).sort()).toEqual(apps);
+  const lists = appLists(openapi);
+  expect(lists.length).toBeGreaterThan(1);
+  for (const list of lists) expect([...list].sort()).toEqual(apps);
 });
