@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "AI service",
-    "version": "1.1.0",
+    "version": "2.0.0",
     "description": "The AI service of OrgMe and its subsystems (docs/adr/ADR-2026-12-26-dst.md, docs/adr/ADR-2027-01-01-enk.md, and rule 18 of rbe/orgme-contract). In a pod it listens on 127.0.0.1:4175, and every request needs the bearer token of an app. Alone it has no token: it answers its settings page and the routes below /settings, and only for a browser of this machine."
   },
   "servers": [
@@ -1306,18 +1306,19 @@
         "type": "object",
         "required": [
           "orgme",
-          "dashboard",
+          "bookmarks",
           "emailtodisk",
           "erechnung",
-          "ernaehrung",
-          "odisee26",
+          "finance",
+          "foodie",
+          "odisee",
           "reelbox"
         ],
         "properties": {
           "orgme": {
             "type": "boolean"
           },
-          "dashboard": {
+          "bookmarks": {
             "type": "boolean"
           },
           "emailtodisk": {
@@ -1326,10 +1327,13 @@
           "erechnung": {
             "type": "boolean"
           },
-          "ernaehrung": {
+          "finance": {
             "type": "boolean"
           },
-          "odisee26": {
+          "foodie": {
+            "type": "boolean"
+          },
+          "odisee": {
             "type": "boolean"
           },
           "reelbox": {
@@ -1823,11 +1827,12 @@
               "type": "string",
               "enum": [
                 "orgme",
-                "dashboard",
+                "bookmarks",
                 "emailtodisk",
                 "erechnung",
-                "ernaehrung",
-                "odisee26",
+                "finance",
+                "foodie",
+                "odisee",
                 "reelbox"
               ]
             },
@@ -1857,11 +1862,12 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "finance",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -1882,11 +1888,12 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "finance",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -1908,11 +1915,12 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "finance",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -1955,11 +1963,12 @@
               "type": "string",
               "enum": [
                 "orgme",
-                "dashboard",
+                "bookmarks",
                 "emailtodisk",
                 "erechnung",
-                "ernaehrung",
-                "odisee26",
+                "finance",
+                "foodie",
+                "odisee",
                 "reelbox"
               ]
             },
@@ -1981,11 +1990,12 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "finance",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -2008,11 +2018,12 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "finance",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -2030,11 +2041,12 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "finance",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },

@@ -253,11 +253,11 @@ describe("the switch of each app", () => {
   });
 
   it("saves only its own app and names the host that the app then asks", async () => {
-    const cloudApps = { ...OFF, ernaehrung: true };
+    const cloudApps = { ...OFF, foodie: true };
     const settings = { ...EMPTY, local: LOCAL, cloud: CLOUD };
     service({ "GET /ai/settings": settings, "PUT /ai/settings": { ...settings, cloudApps } });
     const user = show();
-    await user.click(await screen.findByLabelText("ernaehrung may use the cloud AI"));
+    await user.click(await screen.findByLabelText("foodie may use the cloud AI"));
     expect(await screen.findByText("asks ai.example")).toBeVisible();
     expect(calls.at(-1)?.body).toEqual({
       local: { provider: "ollama", baseUrl: "http://localhost:11434", model: "small" },

@@ -38,7 +38,7 @@ describe("the client folders", () => {
 
   it("names the app of a token, and no app for another text", () => {
     const tokens = prepareClients(tempFolder(), CERT);
-    expect(appOfRequest(`Bearer ${tokens.get("ernaehrung")}`, tokens)).toBe("ernaehrung");
+    expect(appOfRequest(`Bearer ${tokens.get("foodie")}`, tokens)).toBe("foodie");
     for (const header of [undefined, "", "Bearer ", "Bearer x", `Basic ${tokens.get("orgme")}`])
       expect(appOfRequest(header, tokens)).toBeNull();
   });
