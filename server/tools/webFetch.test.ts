@@ -44,7 +44,8 @@ const moveTo = (...locations: string[]) => {
 
 describe("the search for the address of a name", () => {
   it("finds the addresses of a name, and none for a name that does not exist", async () => {
-    expect(await addressesOfName("localhost")).toEqual(["127.0.0.1"]);
+    // A hosts file can name the address twice.
+    expect(new Set(await addressesOfName("localhost"))).toEqual(new Set(["127.0.0.1"]));
     expect(await addressesOfName("no-such-name.invalid")).toEqual([]);
   });
 
