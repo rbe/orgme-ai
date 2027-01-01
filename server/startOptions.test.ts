@@ -33,6 +33,12 @@ describe("the start options", () => {
     });
   });
 
+  // id: ADR-2027-01-01-enk
+  it("has a folder for the memory only when the environment names one", () => {
+    expect(startOptions([], {}).memoryFolder).toBeNull();
+    expect(startOptions([], { ORGME_AI_MEMORY_DIR: "/memory" }).memoryFolder).toBe("/memory");
+  });
+
   it("refuses a port that is none, and an unknown option", () => {
     expect(() => startOptions(["--port", "99999"], {})).toThrow("Invalid port");
     expect(() => startOptions(["--prot", "1"], {})).toThrow();

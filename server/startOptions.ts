@@ -2,6 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
+  AI_MEMORY_DIR_VARIABLE,
   AI_SERVICE,
   AI_SETTINGS_DIR_VARIABLE,
   SUBSYSTEM_DIR_VARIABLE,
@@ -16,6 +17,8 @@ export interface StartOptions {
   host: string;
   port: number;
   settingsFolder: string;
+  /** The folder of the memory notes, or null without memory tools. */
+  memoryFolder: string | null;
   /** The folder of the pod that holds the client folders, or null when the service runs alone. */
   dataFolder: string | null;
   certPath: string;
@@ -41,6 +44,9 @@ Environment:
     Set in the pod of an app. The service then listens on 127.0.0.1:${AI_SERVICE.port},
     keeps its certificate in this folder, and writes a client folder with a
     token for each app. Every request then needs a token.
+  ${AI_MEMORY_DIR_VARIABLE}
+    The folder of the memory notes, one Markdown file for each note. Without
+    it there are no memory tools.
   ORGME_PODMAN_MACHINE
     1 in a container on a Mac whose Podman is older than 5.6.`;
 
@@ -65,12 +71,14 @@ export function startOptions(args: string[], env: NodeJS.ProcessEnv): StartOptio
     },
   });
   const settings = settingsFolder(env);
+  const memory = env[AI_MEMORY_DIR_VARIABLE];
   const pod = env[SUBSYSTEM_DIR_VARIABLE];
   const dataFolder = pod ? path.resolve(pod) : null;
   return {
     host: dataFolder ? "127.0.0.1" : values.host,
     port: dataFolder ? AI_SERVICE.port : readPort(values.port),
     settingsFolder: settings,
+    memoryFolder: memory ? path.resolve(memory) : null,
     dataFolder,
     certPath: path.join(dataFolder ?? settings, TLS_CERT_FILE),
     keyPath: path.join(dataFolder ?? settings, TLS_KEY_FILE),

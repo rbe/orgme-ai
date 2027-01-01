@@ -23,6 +23,8 @@ The owner sets Web Fetch, Brave Search, Memory, and MCP servers by address in th
 - api-design: `GET /tools` and `POST /tools/{name}` as rule 18 says; `GET` and `PUT /settings/tools` and `POST /settings/tools/load` for the page.
 - observability: one line for each failure, with the tool and the kind.
 - performance: `GET /tools` reads files only. No gain is claimed.
+- plan review: `r-reviewer` found 8 points, all taken. One tool outside rule 17 would have removed the whole list, so names, descriptions, and hosts are fitted. A hint of a server no longer switches the confirmation off. Memory got a rule for names and keeps the previous text. Web Fetch got IPv4, ports, and redirect rules. The MCP package must not repeat a call, reconnect, or follow a redirect. The limit counts each source that is on. The call limit is below the one of OrgMe.
+- Merge order: the pod of OrgMe must mount the memory folder and set `ORGME_AI_MEMORY_DIR` (`orgme/Makefile`), or Memory does not show there. That is part of the pull request in rbe/orgme. The mount in this repository only lets the settings page alone show that Memory is available.
 - Edge cases: the same server name twice is refused. A call of a tool that the owner removed in between answers 404. Two writes of one memory note: the last one wins, and each write replaces the file in one step. A stop of the app stops the request.
 
 ## Develop

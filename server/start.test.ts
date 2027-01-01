@@ -29,7 +29,7 @@ it("alone: makes its certificate, shows its page, and says that no AI is set", a
   fs.writeFileSync(path.join(page, "assets", "a.js"), "1");
   const { base, log } = await run({ ORGME_AI_DIR: settings }, page);
   expect(log).toEqual([
-    `orgme-ai 1.2.3 at ${base}, settings in ${settings}, local AI: not set, cloud AI: not set`,
+    `orgme-ai 1.2.3 at ${base}, settings in ${settings}, memory in no folder, local AI: not set, cloud AI: not set`,
   ]);
   expect((await ask(base, "/")).text).toBe("<p>page</p>");
   expect((await ask(base, "/assets/a.js")).headers["content-type"]).toContain("text/javascript");

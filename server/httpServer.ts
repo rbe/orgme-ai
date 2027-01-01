@@ -7,6 +7,7 @@ import {
   AI_STATUS_PATH,
   CONTRACT_VERSION,
   OWNER_ACTION_HEADER,
+  TOOLS_PATH,
   type AiApp,
 } from "@rbe/orgme-contract";
 import type { AiService, AppAnswer } from "./aiService.ts";
@@ -16,10 +17,12 @@ import { appOfRequest, type ClientTokens } from "./clients.ts";
 import type { ReadPageFile } from "./pageFiles.ts";
 import { errorBody, RequestError } from "./requestError.ts";
 import { isLoopbackHost } from "./thisMachine.ts";
+import type { ToolBox } from "./toolBox.ts";
 
 // The routes of the service (shared/openapi.json).
 
 const MAX_SETTINGS_BYTES = 64 * 1024;
+const MAX_ARGUMENTS_BYTES = 1024 * 1024;
 const MAX_QUESTION_BYTES = 32 * 1024 * 1024;
 
 /**
@@ -30,6 +33,7 @@ type Caller = AiApp | "page";
 
 export interface ServerParts {
   service: AiService;
+  tools: ToolBox;
   version: string;
   /** null when the service runs alone. */
   tokens: ClientTokens | null;
@@ -140,16 +144,32 @@ async function streamAnswer(
   }
 }
 
+function isByOwner(req: http.IncomingMessage): boolean {
+  return req.headers[OWNER_ACTION_HEADER] === "true";
+}
+
 async function chatRoute(exchange: Exchange): Promise<void> {
   const app = askingApp(exchange);
   const { req, res, parts, signal } = exchange;
   const { question, stream, includeUsage } = parseChatRequest(
     await readBody(req, MAX_QUESTION_BYTES),
   );
-  const byOwner = req.headers[OWNER_ACTION_HEADER] === "true";
+  const byOwner = isByOwner(req);
   const answer = parts.service.answer(app, question, byOwner, signal);
   if (stream) await streamAnswer(exchange, answer, includeUsage);
   else sendJson(res, 200, await answerBody(answer.events, answer.model));
+}
+
+/** The path of a call. The rest of it is the name of the tool. */
+const TOOL_CALL_START = `${TOOLS_PATH}/`;
+
+function toolCallRoute(name: string): Route {
+  return async (exchange) => {
+    const app = askingApp(exchange);
+    const { req, res, parts, signal } = exchange;
+    const args = await readBody(req, MAX_ARGUMENTS_BYTES);
+    sendJson(res, 200, await parts.tools.call(app, name, args, isByOwner(req), signal));
+  };
 }
 
 const ROUTES: Record<string, Partial<Record<string, Route>>> = {
@@ -176,6 +196,20 @@ const ROUTES: Record<string, Partial<Record<string, Route>>> = {
     POST: settingsRoute(async (exchange) =>
       exchange.parts.service.test(await settingsBody(exchange), exchange.signal),
     ),
+  },
+  "/settings/tools": {
+    GET: settingsRoute(({ parts }) => parts.tools.settings()),
+    PUT: settingsRoute(async (exchange) =>
+      exchange.parts.tools.saveSettings(await settingsBody(exchange)),
+    ),
+  },
+  "/settings/tools/load": {
+    POST: settingsRoute(async (exchange) =>
+      exchange.parts.tools.load(await settingsBody(exchange), exchange.signal),
+    ),
+  },
+  [TOOLS_PATH]: {
+    GET: (exchange) => sendJson(exchange.res, 200, exchange.parts.tools.list(askingApp(exchange))),
   },
   [AI_STATUS_PATH]: {
     GET: (exchange) =>
@@ -206,8 +240,20 @@ function sendPage({ req, res, parts }: Exchange, pathname: string): void {
   res.end(req.method === "HEAD" ? undefined : file.content);
 }
 
+function methodsOf(pathname: string): Partial<Record<string, Route>> | undefined {
+  if (pathname.startsWith(TOOL_CALL_START))
+    return { POST: toolCallRoute(pathname.slice(TOOL_CALL_START.length)) };
+  return Object.hasOwn(ROUTES, pathname) ? ROUTES[pathname] : undefined;
+}
+
+/** The path for the log. An unknown one could hold anything, so it is only a page. */
+function placeOf(pathname: string): string {
+  const isTool = /^\/tools\/[a-z][a-z0-9_]{0,39}$/.test(pathname);
+  return isTool || Object.hasOwn(ROUTES, pathname) ? pathname : "page";
+}
+
 async function dispatch(exchange: Exchange, pathname: string): Promise<void> {
-  const methods = Object.hasOwn(ROUTES, pathname) ? ROUTES[pathname] : undefined;
+  const methods = methodsOf(pathname);
   if (!methods) return sendPage(exchange, pathname);
   const route = methods[exchange.req.method ?? ""];
   if (!route) throw new RequestError(405, "This address does not take this method.");
@@ -256,8 +302,7 @@ async function handle(
   } catch (error) {
     if (gone.signal.aborted) return;
     const known = knownError(error);
-    const where = Object.hasOwn(ROUTES, pathname) ? pathname : "page";
-    logFailure(parts, caller, where, known);
+    logFailure(parts, caller, placeOf(pathname), known);
     sendFailure(res, known);
   }
 }

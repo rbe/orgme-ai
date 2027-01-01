@@ -1,6 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
-import { randomUUID } from "node:crypto";
 import { AI_APPS, type AiApp } from "@rbe/orgme-contract";
 import {
   ANTHROPIC_ADDRESS,
@@ -16,6 +13,7 @@ import {
 } from "../shared/settings.ts";
 import { isObject, objectOf, type JsonObject } from "./jsonValue.ts";
 import { RequestError } from "./requestError.ts";
+import { readSettingsFile, writeSettingsFile, wrongFile } from "./settingsFile.ts";
 import { isOnThisMachine, type ContainerFacts } from "./thisMachine.ts";
 
 // The AI settings of the owner (docs/adr/ADR-2026-12-26-dst.md): one JSON file with mode
@@ -63,27 +61,23 @@ function field(body: JsonObject, name: string, where: string, code: SettingsErro
   return value.trim();
 }
 
-function parseAddress(text: string): URL {
+export function parseAddress(text: string, owner = "the provider"): URL {
   let url: URL;
   try {
     url = new URL(text);
   } catch {
-    throw new RequestError(
-      400,
-      "The address of the provider is not a web address.",
-      "address-wrong",
-    );
+    throw new RequestError(400, `The address of ${owner} is not a web address.`, "address-wrong");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:")
     throw new RequestError(
       400,
-      "The address of the provider does not start with http or https.",
+      `The address of ${owner} does not start with http or https.`,
       "address-wrong",
     );
   if (url.username || url.password || url.search || url.hash)
     throw new RequestError(
       400,
-      "The address of the provider holds more than a host and a path.",
+      `The address of ${owner} holds more than a host and a path.`,
       "address-wrong",
     );
   return url;
@@ -105,8 +99,8 @@ function assertPlace(place: Place, url: URL, facts: ContainerFacts): void {
     );
 }
 
-function assertKeyIsSafe(place: Place, url: URL, apiKey: string | null): void {
-  if (place === "cloud" && apiKey && url.protocol !== "https:")
+export function assertKeyIsSafe(onThisMachine: boolean, url: URL, apiKey: string | null): void {
+  if (!onThisMachine && apiKey && url.protocol !== "https:")
     throw new RequestError(
       400,
       "A key goes to another machine only over https.",
@@ -114,7 +108,8 @@ function assertKeyIsSafe(place: Place, url: URL, apiKey: string | null): void {
     );
 }
 
-function readKey(body: JsonObject, where: string): string | null | undefined {
+/** undefined: no key is in the body. null: the owner deletes the key. */
+export function readKey(body: JsonObject, where: string): string | null | undefined {
   if (body.apiKey === undefined || body.apiKey === null) return body.apiKey;
   const key = field(body, "apiKey", where, "key-wrong");
   // A key goes into an HTTP header, which takes no space and no control character.
@@ -166,7 +161,7 @@ export function parseConnection(
   const unchanged = isSameConnection(stored, provider, baseUrl) && !body.apiKey;
   if (!(keepsStoredPlace && unchanged)) assertPlace(place, url, facts);
   const apiKey = keyToUse(readKey(body, place), provider, baseUrl, stored);
-  assertKeyIsSafe(place, url, apiKey);
+  assertKeyIsSafe(place === "local", url, apiKey);
   if (provider === "anthropic" && !apiKey)
     throw new RequestError(400, "Anthropic needs a key.", "key-missing");
   return { provider, baseUrl, apiKey };
@@ -238,7 +233,7 @@ export function settingsView(settings: Settings): SettingsView {
   };
 }
 
-function isStoredAddress(value: unknown): value is string {
+export function isStoredAddress(value: unknown): value is string {
   if (typeof value !== "string" || !URL.canParse(value)) return false;
   return ["http:", "https:"].includes(new URL(value).protocol);
 }
@@ -255,8 +250,7 @@ function isStoredProvider(place: Place, value: unknown): value is ProviderSettin
 function storedProvider(place: Place, value: unknown): ProviderSettings | null {
   if (value === undefined || value === null) return null;
   if (isStoredProvider(place, value)) return value;
-  const problem = `${SETTINGS_FILE} holds a wrong ${place} AI. Correct the file or delete it.`;
-  throw new RequestError(500, problem, "settings-file");
+  throw wrongFile(SETTINGS_FILE, `holds a wrong ${place} AI`);
 }
 
 function storedCloudApps(value: unknown): CloudApps {
@@ -265,31 +259,10 @@ function storedCloudApps(value: unknown): CloudApps {
   return Object.fromEntries(AI_APPS.map((app) => [app, isOn(app)])) as CloudApps;
 }
 
-function fileError(action: string, error: unknown): RequestError {
-  const { code } = error as NodeJS.ErrnoException;
-  const text = `The service cannot ${action} ${SETTINGS_FILE} in its settings folder.`;
-  return new RequestError(500, text, "settings-file", code);
-}
-
-function parseFile(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    // The message of the parser quotes the file, which holds the keys.
-    const problem = `${SETTINGS_FILE} is not valid JSON. Correct the file or delete it.`;
-    throw new RequestError(500, problem, "settings-file");
-  }
-}
-
 export function readSettings(folder: string): Settings {
-  let text: string;
-  try {
-    text = fs.readFileSync(path.join(folder, SETTINGS_FILE), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptySettings();
-    throw fileError("read", error);
-  }
-  const stored = objectOf(parseFile(text));
+  const file = readSettingsFile(folder, SETTINGS_FILE);
+  if (file === undefined) return emptySettings();
+  const stored = objectOf(file);
   return {
     local: storedProvider("local", stored.local),
     cloud: storedProvider("cloud", stored.cloud),
@@ -297,21 +270,6 @@ export function readSettings(folder: string): Settings {
   };
 }
 
-function replaceFile(folder: string, text: string): void {
-  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const draft = path.join(folder, `.${SETTINGS_FILE}.${randomUUID()}`);
-  try {
-    fs.writeFileSync(draft, text, { mode: 0o600, flag: "wx" });
-    fs.renameSync(draft, path.join(folder, SETTINGS_FILE));
-  } finally {
-    fs.rmSync(draft, { force: true });
-  }
-}
-
 export function writeSettings(folder: string, settings: Settings): void {
-  try {
-    replaceFile(folder, `${JSON.stringify(settings, null, 2)}\n`);
-  } catch (error) {
-    throw fileError("write", error);
-  }
+  writeSettingsFile(folder, SETTINGS_FILE, settings);
 }
