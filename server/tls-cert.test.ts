@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { ensureServerCertificate, generateSelfSignedCertificate } from "./tls-cert.ts";
 
 function pairDir() {
-  const dir = mkdtempSync(path.join(tmpdir(), "dashboard-tls-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "orgme-ai-tls-"));
   return {
     dir,
     certPath: path.join(dir, "cert.pem"),

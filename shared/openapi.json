@@ -1306,18 +1306,18 @@
         "type": "object",
         "required": [
           "orgme",
-          "dashboard",
+          "bookmarks",
           "emailtodisk",
           "erechnung",
-          "ernaehrung",
-          "odisee26",
+          "foodie",
+          "odisee",
           "reelbox"
         ],
         "properties": {
           "orgme": {
             "type": "boolean"
           },
-          "dashboard": {
+          "bookmarks": {
             "type": "boolean"
           },
           "emailtodisk": {
@@ -1326,10 +1326,10 @@
           "erechnung": {
             "type": "boolean"
           },
-          "ernaehrung": {
+          "foodie": {
             "type": "boolean"
           },
-          "odisee26": {
+          "odisee": {
             "type": "boolean"
           },
           "reelbox": {
@@ -1823,11 +1823,11 @@
               "type": "string",
               "enum": [
                 "orgme",
-                "dashboard",
+                "bookmarks",
                 "emailtodisk",
                 "erechnung",
-                "ernaehrung",
-                "odisee26",
+                "foodie",
+                "odisee",
                 "reelbox"
               ]
             },
@@ -1857,11 +1857,11 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -1882,11 +1882,11 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -1908,11 +1908,11 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -1955,11 +1955,11 @@
               "type": "string",
               "enum": [
                 "orgme",
-                "dashboard",
+                "bookmarks",
                 "emailtodisk",
                 "erechnung",
-                "ernaehrung",
-                "odisee26",
+                "foodie",
+                "odisee",
                 "reelbox"
               ]
             },
@@ -1981,11 +1981,11 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -2008,11 +2008,11 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },
@@ -2030,11 +2030,11 @@
                   "type": "string",
                   "enum": [
                     "orgme",
-                    "dashboard",
+                    "bookmarks",
                     "emailtodisk",
                     "erechnung",
-                    "ernaehrung",
-                    "odisee26",
+                    "foodie",
+                    "odisee",
                     "reelbox"
                   ]
                 },

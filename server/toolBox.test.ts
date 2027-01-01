@@ -73,7 +73,7 @@ describe("the list of an app", () => {
       "memory_delete",
     ]);
     expect(toolListProblems(box.list("orgme"))).toEqual([]);
-    expect(box.list("ernaehrung")).toEqual({ tools: [] });
+    expect(box.list("foodie")).toEqual({ tools: [] });
     expect(asked).toEqual([]);
   });
 

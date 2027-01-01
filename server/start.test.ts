@@ -41,7 +41,7 @@ it("in a pod: writes the client folders beside the certificate, and wants a toke
   const data = tempFolder();
   const env = { ORGME_AI_DIR: tempFolder(), ORGME_SUBSYSTEM_DIR: data };
   const { base } = await run(env, tempFolder());
-  const client = path.join(data, "clients", "ernaehrung");
+  const client = path.join(data, "clients", "foodie");
   expect(fs.readFileSync(path.join(client, "cert.pem"))).toEqual(
     fs.readFileSync(path.join(data, "tls", "cert.pem")),
   );
