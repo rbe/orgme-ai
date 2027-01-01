@@ -14,10 +14,12 @@ import {
   lines,
   ON_THE_MACHINE,
   sendInstead,
+  sendToHost,
   type FakeProvider,
 } from "./testing/fakeProvider.ts";
 import { tempFolder } from "./testing/tempFolder.ts";
 import { generateSelfSignedCertificate } from "./tls-cert.ts";
+import { ToolBox } from "./toolBox.ts";
 
 const TOKENS = new Map(AI_APPS.map((app, index) => [app, String(index).repeat(64)] as const));
 const LOCAL: ProviderSettings = {
@@ -75,6 +77,12 @@ async function serve({ local, cloud, cloudFor = [], alone = false }: Setup = {})
     { host: "127.0.0.1", port: 0, cert: Buffer.from(pair.cert), key: Buffer.from(pair.key) },
     {
       service: new AiService(folder, sendInstead(provider, addresses), ON_THE_MACHINE),
+      tools: new ToolBox({
+        settingsFolder: folder,
+        memoryFolder: null,
+        send: sendToHost(provider),
+        facts: ON_THE_MACHINE,
+      }),
       version: "1.2.3",
       tokens: alone ? null : TOKENS,
       page: (pathname) =>
@@ -407,6 +415,7 @@ describe("the log and the other paths", () => {
       name: "ai",
       version: "1.2.3",
       contract: 4,
+      tools: true,
     });
   });
 
@@ -416,5 +425,67 @@ describe("the log and the other paths", () => {
     expect((await asApp("orgme", "/status", { method: "DELETE" })).status).toBe(405);
     expect((await asApp("orgme", "/", { method: "POST" })).status).toBe(405);
     expect((await asApp("orgme", "/__proto__")).status).toBe(404);
+  });
+});
+
+// id: ADR-2027-01-01-enk
+describe("the routes of the tools", () => {
+  const draft = {
+    webFetch: { apps: ["orgme"] },
+    braveSearch: { key: "secret-key", apps: ["orgme"] },
+    memory: { apps: [] },
+    servers: [],
+  };
+  const put = { method: "PUT", body: draft };
+
+  it("let only OrgMe change the tools, and show no key", async () => {
+    const { asApp } = await serve();
+    expect((await asApp("reelbox", "/settings/tools")).status).toBe(403);
+    expect((await asApp("reelbox", "/settings/tools", put)).status).toBe(403);
+    expect((await asApp("reelbox", "/settings/tools/load", { body: {} })).status).toBe(403);
+    const saved = await asApp("orgme", "/settings/tools", put);
+    expect(saved.json()).toMatchObject({ braveSearch: { keySet: true, apps: ["orgme"] } });
+    expect(saved.text).not.toContain("secret-key");
+    expect((await asApp("orgme", "/settings/tools")).json()).toEqual(saved.json());
+    const gone = await asApp("orgme", "/settings/tools/load", { body: { id: "gone" } });
+    expect(gone.status).toBe(404);
+  });
+
+  it("give an app its own tools, and nothing to a page without a token", async () => {
+    const { asApp } = await serve();
+    await asApp("orgme", "/settings/tools", put);
+    const { tools } = (await asApp("orgme", "/tools")).json() as { tools: { name: string }[] };
+    expect(tools.map(({ name }) => name)).toEqual(["web_fetch", "brave_search"]);
+    expect((await asApp("reelbox", "/tools")).json()).toEqual({ tools: [] });
+    const { base } = await serve({ alone: true });
+    expect((await ask(base, "/tools")).status).toBe(401);
+    expect((await ask(base, "/tools/web_fetch", { body: {} })).status).toBe(401);
+  });
+
+  it("run an external tool only with the header of the owner action", async () => {
+    const { asApp } = await serve();
+    await asApp("orgme", "/settings/tools", put);
+    provider.reply(json({ web: { results: [] } }));
+    const body = { query: "private words" };
+    const refused = await asApp("orgme", "/tools/brave_search", { body });
+    expect(refused.status).toBe(403);
+    expect(refused.json()).toMatchObject({ code: "owner-action-missing" });
+    expect(provider.seen).toEqual([]);
+    const answer = await asApp("orgme", "/tools/brave_search", { body, headers: OWNER });
+    expect(answer.json()).toEqual({ text: "No hit.", failed: false });
+    expect((await asApp("orgme", "/tools/brave_search")).status).toBe(405);
+  });
+
+  it("have a log line without the words, the key, and an unknown name", async () => {
+    const { asApp } = await serve();
+    await asApp("orgme", "/settings/tools", put);
+    provider.reply(json({ error: "private answer" }, 429));
+    const body = { query: "private words" };
+    await asApp("orgme", "/tools/brave_search", { body, headers: OWNER });
+    await asApp("orgme", "/tools/Private-Name", { body });
+    expect(log).toEqual([
+      "orgme /tools/brave_search: 502 rate-limited status 429",
+      "orgme page: 404",
+    ]);
   });
 });

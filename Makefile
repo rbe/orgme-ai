@@ -60,11 +60,16 @@ SMOKE_PAGE_NEEDLE = id="root"
 # shared, because two containers can mount it at the same time.
 RUN_IMAGE = 1
 SETTINGS_DIR = $${XDG_CONFIG_HOME:-$$HOME/.config}/orgme-ai
-RUN_PREPARE = mkdir -p "$(SETTINGS_DIR)" && chmod 700 "$(SETTINGS_DIR)"
+# The notes of the tool Memory are in a folder that the owner can open
+# (docs/adr/ADR-2027-01-01-enk.md rule 9). The pod of OrgMe mounts the same one.
+AGENT_MEMORY_DIR ?= $(HOME)/OrgMe/agent-memory
+# Podman takes a relative name as a volume and not as a folder.
+AGENT_MEMORY_PATH = $(abspath $(AGENT_MEMORY_DIR))
+RUN_PREPARE = mkdir -p "$(SETTINGS_DIR)" "$(AGENT_MEMORY_PATH)" && chmod 700 "$(SETTINGS_DIR)" "$(AGENT_MEMORY_PATH)"
 # In a container on a Mac, the service needs this to find Ollama on the Mac
 # when Podman is older than 5.6 (server/thisMachine.ts).
 MAC_ENV = $(if $(filter Darwin,$(shell uname -s)),-e ORGME_PODMAN_MACHINE=1)
-RUN_ARGS = -v "$(SETTINGS_DIR):/settings:z" $(MAC_ENV)
+RUN_ARGS = -v "$(SETTINGS_DIR):/settings:z" -v "$(AGENT_MEMORY_PATH):/memory:z" -e ORGME_AI_MEMORY_DIR=/memory $(MAC_ENV)
 
 # After a push to the default branch passed, the CI job release-tag tags the
 # version of this file, if it is higher than the newest v* tag.

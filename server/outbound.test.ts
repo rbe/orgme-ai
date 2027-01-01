@@ -4,7 +4,7 @@ import https from "node:https";
 import net, { type AddressInfo } from "node:net";
 import tls from "node:tls";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { providerSender, readEvents, readJson, readLines } from "./outbound.ts";
+import { providerSender, requestSender, readEvents, readJson, readLines } from "./outbound.ts";
 import {
   events,
   fakeProvider,
@@ -39,6 +39,22 @@ describe("a request to a provider", () => {
     provider.reply((_req, res) => res.writeHead(302, { location: "/other" }).end());
     await expect(get()).rejects.toMatchObject({ code: "provider-error" });
     expect(provider.seen.map(({ url }) => url)).toEqual(["/x"]);
+  });
+
+  // id: ADR-2027-01-01-enk
+  it("connects to the address that the caller checked, whatever the name says", async () => {
+    provider.reply(json({ fine: true }));
+    const { port } = new URL(provider.baseUrl);
+    const { signal } = new AbortController();
+    const url = `http://no-such-name.invalid:${port}/x`;
+    const answer = await requestSender(ON_THE_MACHINE)({
+      method: "GET",
+      url,
+      address: "127.0.0.1",
+      signal,
+    });
+    expect(await readJson(answer)).toEqual({ fine: true });
+    expect(provider.seen[0].headers.host).toBe(`no-such-name.invalid:${port}`);
   });
 
   it("does not use the proxy of the environment", async () => {

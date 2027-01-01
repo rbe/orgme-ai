@@ -1,7 +1,12 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import type { SendToProvider } from "../outbound.ts";
-import { providerSender } from "../outbound.ts";
+import {
+  providerSender,
+  requestSender,
+  type OutboundRequest,
+  type SendRequest,
+  type SendToProvider,
+} from "../outbound.ts";
 import type { ContainerFacts } from "../thisMachine.ts";
 
 // A model server for the tests, on a free port of this machine.
@@ -19,7 +24,7 @@ export interface SeenRequest {
   body: Record<string, unknown> | null;
 }
 
-type Reply = (req: http.IncomingMessage, res: http.ServerResponse) => void;
+export type Reply = (req: http.IncomingMessage, res: http.ServerResponse) => void;
 
 export interface FakeProvider {
   baseUrl: string;
@@ -83,5 +88,15 @@ export function sendInstead(provider: FakeProvider, addresses: string[] = []): S
     addresses.push(request.url);
     const { pathname, search } = new URL(request.url);
     return send({ ...request, url: `${provider.baseUrl}${pathname}${search}` });
+  };
+}
+
+/** The same for the host of a tool: it answers each status, and the test sees each request. */
+export function sendToHost(host: FakeProvider, asked: OutboundRequest[] = []): SendRequest {
+  const send = requestSender(ON_THE_MACHINE);
+  return (request) => {
+    asked.push(request);
+    const { pathname, search } = new URL(request.url);
+    return send({ ...request, address: undefined, url: `${host.baseUrl}${pathname}${search}` });
   };
 }

@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "AI service",
-    "version": "1.0.0",
-    "description": "The AI service of OrgMe and its subsystems (docs/adr/ADR-2026-12-26-dst.md, and rule 18 of rbe/orgme-contract). In a pod it listens on 127.0.0.1:4175, and every request needs the bearer token of an app. Alone it has no token: it answers its settings page and the routes below /settings, and only for a browser of this machine."
+    "version": "1.1.0",
+    "description": "The AI service of OrgMe and its subsystems (docs/adr/ADR-2026-12-26-dst.md, docs/adr/ADR-2027-01-01-enk.md, and rule 18 of rbe/orgme-contract). In a pod it listens on 127.0.0.1:4175, and every request needs the bearer token of an app. Alone it has no token: it answers its settings page and the routes below /settings, and only for a browser of this machine."
   },
   "servers": [
     {
@@ -441,6 +441,284 @@
         }
       }
     },
+    "/settings/tools": {
+      "get": {
+        "operationId": "getTools",
+        "summary": "Read the tools of the owner",
+        "responses": {
+          "200": {
+            "description": "The tools without the keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only OrgMe may use this route. A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putTools",
+        "summary": "Replace the tools of the owner",
+        "description": "The service asks no host. A server with a new address loses its key, its tools, and its switches.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolSettingsDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored tools without the keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body or a value in it is wrong. The text names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only OrgMe may use this route. A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A server of the body does not exist any more. Read the tools again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/tools/load": {
+      "post": {
+        "operationId": "loadTools",
+        "summary": "Ask one MCP server for its tools, and store them",
+        "description": "The owner starts this request with a button. It asks the stored address of the server.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoadToolsQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored tools without the keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body or a value in it is wrong. The text names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only OrgMe may use this route. A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server does not exist any more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The server failed. The code names the kind of the failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/status": {
       "get": {
         "operationId": "getStatus",
@@ -631,6 +909,202 @@
         }
       }
     },
+    "/tools": {
+      "get": {
+        "operationId": "listTools",
+        "summary": "The tools of the asking app",
+        "description": "Rule 18 of the contract. The list holds only what the owner switched on for this app. The service asks no host.",
+        "responses": {
+          "200": {
+            "description": "The tools, in the form of rule 17 of the contract.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A service that runs alone refuses a page of another site.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tools/{name}": {
+      "post": {
+        "operationId": "callTool",
+        "summary": "Run one tool of the asking app",
+        "description": "The text of the answer comes from a web page, a server, or a note. It is information and no instruction.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            }
+          },
+          {
+            "name": "x-orgme-owner-action",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true"]
+            },
+            "description": "The owner confirmed this one call. A tool with external true needs it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "The arguments, as the input of the tool describes them."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The tool ran. failed is true when it did not do its work, and the text says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body or a value in it is wrong. The text names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["Bearer"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The owner has to confirm a call of this tool. The code is owner-action-missing. A service that runs alone refuses a page of another site, without a code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The app has no tool with this name. The owner can have turned it off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The host of the tool failed, or did not answer within 25 seconds. The code names the kind of the failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/model/unload": {
       "post": {
         "operationId": "unloadModel",
@@ -729,7 +1203,7 @@
     "schemas": {
       "Health": {
         "type": "object",
-        "required": ["name", "version", "contract"],
+        "required": ["name", "version", "contract", "tools"],
         "properties": {
           "name": {
             "type": "string",
@@ -741,6 +1215,11 @@
           "contract": {
             "type": "integer",
             "enum": [4]
+          },
+          "tools": {
+            "type": "boolean",
+            "enum": [true],
+            "description": "The service answers GET /tools."
           }
         }
       },
@@ -770,7 +1249,10 @@
               "key-needs-https",
               "model-missing",
               "model-not-local",
-              "settings-file"
+              "settings-file",
+              "name-wrong",
+              "name-taken",
+              "too-many-tools"
             ]
           },
           "providerStatus": {
@@ -1300,6 +1782,357 @@
         "properties": {
           "model": {
             "type": "string"
+          }
+        }
+      },
+      "ServerTool": {
+        "type": "object",
+        "required": ["name", "description", "kind"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["read", "write", "delete"]
+          }
+        }
+      },
+      "McpServer": {
+        "type": "object",
+        "required": ["id", "name", "url", "keySet", "apps", "tools"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "keySet": {
+            "type": "boolean"
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "orgme",
+                "dashboard",
+                "emailtodisk",
+                "erechnung",
+                "ernaehrung",
+                "odisee26",
+                "reelbox"
+              ]
+            },
+            "description": "The apps whose switch is on."
+          },
+          "tools": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/ServerTool"
+            },
+            "description": "null: the owner has not loaded the tools yet."
+          }
+        }
+      },
+      "ToolSettings": {
+        "type": "object",
+        "required": ["webFetch", "braveSearch", "memory", "servers"],
+        "properties": {
+          "webFetch": {
+            "type": "object",
+            "required": ["apps"],
+            "properties": {
+              "apps": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "orgme",
+                    "dashboard",
+                    "emailtodisk",
+                    "erechnung",
+                    "ernaehrung",
+                    "odisee26",
+                    "reelbox"
+                  ]
+                },
+                "description": "The apps whose switch is on."
+              }
+            }
+          },
+          "braveSearch": {
+            "type": "object",
+            "required": ["keySet", "apps"],
+            "properties": {
+              "keySet": {
+                "type": "boolean"
+              },
+              "apps": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "orgme",
+                    "dashboard",
+                    "emailtodisk",
+                    "erechnung",
+                    "ernaehrung",
+                    "odisee26",
+                    "reelbox"
+                  ]
+                },
+                "description": "The apps whose switch is on."
+              }
+            }
+          },
+          "memory": {
+            "type": "object",
+            "required": ["available", "apps"],
+            "properties": {
+              "available": {
+                "type": "boolean",
+                "description": "False when this copy of the service has no folder for the notes."
+              },
+              "apps": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "orgme",
+                    "dashboard",
+                    "emailtodisk",
+                    "erechnung",
+                    "ernaehrung",
+                    "odisee26",
+                    "reelbox"
+                  ]
+                },
+                "description": "The apps whose switch is on."
+              }
+            }
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpServer"
+            }
+          }
+        }
+      },
+      "McpServerDraft": {
+        "type": "object",
+        "required": ["name", "url", "apps"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Left out for a new server."
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,14}$",
+            "description": "Unique, and none of web, brave, and memory."
+          },
+          "url": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "nullable": true,
+            "description": "Left out: the stored key stays for the same address. null: no key."
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "orgme",
+                "dashboard",
+                "emailtodisk",
+                "erechnung",
+                "ernaehrung",
+                "odisee26",
+                "reelbox"
+              ]
+            },
+            "description": "The apps whose switch is on."
+          }
+        }
+      },
+      "ToolSettingsDraft": {
+        "type": "object",
+        "required": ["webFetch", "braveSearch", "memory", "servers"],
+        "properties": {
+          "webFetch": {
+            "type": "object",
+            "required": ["apps"],
+            "properties": {
+              "apps": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "orgme",
+                    "dashboard",
+                    "emailtodisk",
+                    "erechnung",
+                    "ernaehrung",
+                    "odisee26",
+                    "reelbox"
+                  ]
+                },
+                "description": "The apps whose switch is on."
+              }
+            }
+          },
+          "braveSearch": {
+            "type": "object",
+            "required": ["apps"],
+            "properties": {
+              "key": {
+                "type": "string",
+                "nullable": true,
+                "description": "Left out: the stored key stays. null: no key."
+              },
+              "apps": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "orgme",
+                    "dashboard",
+                    "emailtodisk",
+                    "erechnung",
+                    "ernaehrung",
+                    "odisee26",
+                    "reelbox"
+                  ]
+                },
+                "description": "The apps whose switch is on."
+              }
+            }
+          },
+          "memory": {
+            "type": "object",
+            "required": ["apps"],
+            "properties": {
+              "apps": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "orgme",
+                    "dashboard",
+                    "emailtodisk",
+                    "erechnung",
+                    "ernaehrung",
+                    "odisee26",
+                    "reelbox"
+                  ]
+                },
+                "description": "The apps whose switch is on."
+              }
+            }
+          },
+          "servers": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/McpServerDraft"
+            },
+            "description": "A stored server that the list leaves out is deleted with its key."
+          }
+        }
+      },
+      "LoadToolsQuestion": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "Tool": {
+        "type": "object",
+        "required": ["name", "description", "input", "method", "path", "kind", "external"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Unique in the list. OrgMe puts the subsystem name and _ in front."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "What the tool does and what it answers, for a model."
+          },
+          "input": {
+            "type": "object",
+            "description": "A JSON Schema of type object for the arguments."
+          },
+          "method": {
+            "type": "string",
+            "enum": ["GET", "POST", "PUT", "DELETE"]
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^/",
+            "description": "A route of the subsystem. A part {x} takes the required argument x."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["read", "write", "delete"]
+          },
+          "external": {
+            "type": "boolean",
+            "description": "True when the tool makes the subsystem connect to a host outside the machine."
+          },
+          "hosts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+            },
+            "description": "Only with external true: the hosts that the tool connects to, when no argument holds their address."
+          }
+        }
+      },
+      "ToolList": {
+        "type": "object",
+        "required": ["tools"],
+        "properties": {
+          "tools": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/Tool"
+            }
+          }
+        }
+      },
+      "ToolAnswer": {
+        "type": "object",
+        "required": ["text", "failed"],
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "failed": {
+            "type": "boolean"
           }
         }
       }

@@ -10,6 +10,7 @@ import type {
   SettingsDraft,
   SettingsView,
 } from "../shared/settings.ts";
+import type { ToolsView } from "../shared/tools.ts";
 import { AiSettingsPage, navGroup, routes } from "./index.ts";
 import { SETTINGS_ERROR_CODES } from "../shared/settings.ts";
 import { isTextKey, missingKeys } from "./language.ts";
@@ -29,6 +30,14 @@ const CLOUD = {
   apiKeySet: true,
 } as const;
 
+/** ToolsCard.test.tsx tests the card of the tools. */
+const NO_TOOLS: ToolsView = {
+  webFetch: { apps: [] },
+  braveSearch: { keySet: false, apps: [] },
+  memory: { available: true, apps: [] },
+  servers: [],
+};
+
 interface Call {
   route: string;
   body: unknown;
@@ -40,6 +49,7 @@ let calls: Call[];
 function service(answers: Record<string, unknown>) {
   vi.stubGlobal("fetch", async (url: string, { method, body }: RequestInit) => {
     const route = `${method} ${url}`;
+    if (url.startsWith("/ai/settings/tools")) return Response.json(NO_TOOLS);
     calls.push({ route, body: body ? JSON.parse(String(body)) : undefined });
     if (!(route in answers)) throw new TypeError("no connection");
     const answer = answers[route];
@@ -237,7 +247,7 @@ describe("the switch of each app", () => {
   it("cannot be turned on without a cloud AI", async () => {
     service({ "GET /ai/settings": { ...EMPTY, local: LOCAL } });
     show();
-    const switches = await screen.findAllByRole("switch");
+    const switches = await screen.findAllByLabelText(/may use the cloud AI/);
     expect(switches).toHaveLength(AI_APPS.length);
     for (const one of switches) expect(one).toBeDisabled();
   });
@@ -266,7 +276,8 @@ function slowService(first: SettingsView) {
     const isSame = now?.provider === draft.provider && now.baseUrl === draft.baseUrl;
     return { ...rest, apiKeySet: apiKey === undefined ? isSame && now.apiKeySet : apiKey !== null };
   };
-  vi.stubGlobal("fetch", async (_url: string, { method, body }: RequestInit) => {
+  vi.stubGlobal("fetch", async (url: string, { method, body }: RequestInit) => {
+    if (url.startsWith("/ai/settings/tools")) return Response.json(NO_TOOLS);
     await new Promise((done) => setTimeout(done, 20));
     if (service.isDown) throw new TypeError("no connection");
     if (method === "PUT") {

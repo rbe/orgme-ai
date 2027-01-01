@@ -1,6 +1,6 @@
 {
   "name": "@rbe/orgme-ai",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "The AI service of OrgMe and its subsystems: it holds the AI settings of the owner and asks the model for each app.",
   "type": "module",
   "license": "UNLICENSED",
@@ -36,7 +36,9 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@rbe/orgme-contract": "github:rbe/orgme-contract#v0.13.0",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@rbe/orgme-contract": "github:rbe/orgme-contract#b2aebd80ef50cc5684d5fc3acd6828c243ff6185",
     "@rbe/orgme-ui": "github:rbe/orgme-ui#v0.1.0",
     "@testing-library/dom": "10.4.1",
     "@testing-library/jest-dom": "8.0.0",
@@ -50,6 +52,7 @@
     "eslint": "10.15.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
+    "htmlparser2": "12.0.0",
     "jsdom": "31.0.1",
     "prettier": "3.10.1",
     "react": "19.3.1",

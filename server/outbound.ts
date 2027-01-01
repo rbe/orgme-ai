@@ -5,7 +5,7 @@ import type { AiErrorCode } from "@rbe/orgme-contract";
 import { aiError, RequestError } from "./requestError.ts";
 import { connectHost, type ContainerFacts } from "./thisMachine.ts";
 
-// The one place that sends a request to a provider. It uses no proxy of the
+// The one place that sends a request to a provider or to the host of a tool. It uses no proxy of the
 // environment and follows no redirect, so a request reaches only the host that
 // the owner set. It has no limit for the whole answer, because a local model
 // can need minutes for its first word.
@@ -16,16 +16,22 @@ const CONNECT_LIMIT_MS = 10_000;
 const AGENTS = { "http:": new http.Agent(), "https:": new https.Agent() };
 
 export interface OutboundRequest {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "DELETE";
   url: string;
   headers?: Record<string, string>;
+  /** Goes out as JSON. */
   body?: unknown;
+  /** Connects to this address and not to the one that the name has. */
+  address?: string;
   signal: AbortSignal;
 }
 
+/** Answers each status. The caller reads or destroys the answer. */
+export type SendRequest = (request: OutboundRequest) => Promise<http.IncomingMessage>;
+
 export type SendToProvider = (request: OutboundRequest) => Promise<http.IncomingMessage>;
 
-function codeOfStatus(status: number): AiErrorCode {
+export function codeOfStatus(status: number): AiErrorCode {
   if (status === 401 || status === 403) return "rejected-key";
   if (status === 404) return "not-found";
   if (status === 429) return "rate-limited";
@@ -36,7 +42,7 @@ function requestOptions(request: OutboundRequest, url: URL, facts: ContainerFact
   return {
     method: request.method,
     agent: AGENTS[url.protocol as keyof typeof AGENTS],
-    host: connectHost(url, facts),
+    host: request.address ?? connectHost(url, facts),
     port: url.port || undefined,
     path: `${url.pathname}${url.search}`,
     // The provider sees the address that the owner typed. Ollama refuses others.
@@ -64,11 +70,11 @@ function limitConnect(outgoing: http.ClientRequest, secure: boolean, limitMs: nu
   });
 }
 
-/** Returns the function that asks a provider and answers only a status of 200. */
-export function providerSender(
+/** Returns the function that sends each request of this service. */
+export function requestSender(
   facts: ContainerFacts,
   connectLimitMs = CONNECT_LIMIT_MS,
-): SendToProvider {
+): SendRequest {
   return (request) =>
     new Promise((resolve, reject) => {
       const url = new URL(request.url);
@@ -85,17 +91,24 @@ export function providerSender(
       outgoing.once("error", (error: NodeJS.ErrnoException) =>
         reject(aiError("unreachable", error.code)),
       );
-      outgoing.once("response", (answer) => {
-        if (answer.statusCode === 200) {
-          resolve(answer);
-          return;
-        }
-        answer.destroy();
-        const status = answer.statusCode ?? 0;
-        reject(aiError(codeOfStatus(status), `status ${status}`, status));
-      });
+      outgoing.once("response", resolve);
       outgoing.end(body);
     });
+}
+
+/** Returns the function that asks a provider and answers only a status of 200. */
+export function providerSender(
+  facts: ContainerFacts,
+  connectLimitMs = CONNECT_LIMIT_MS,
+): SendToProvider {
+  const send = requestSender(facts, connectLimitMs);
+  return async (request) => {
+    const answer = await send(request);
+    if (answer.statusCode === 200) return answer;
+    answer.destroy();
+    const status = answer.statusCode ?? 0;
+    throw aiError(codeOfStatus(status), `status ${status}`, status);
+  };
 }
 
 // No answer of a model comes near this size. It stops a server that never ends.
@@ -117,19 +130,25 @@ async function* receivedParts(answer: http.IncomingMessage): AsyncGenerator<Buff
   }
 }
 
-const MAX_JSON_BYTES = 4 * 1024 * 1024;
+export const MAX_SHORT_ANSWER_BYTES = 4 * 1024 * 1024;
 
-/** Reads a short JSON answer, such as a list of models. */
-export async function readJson(answer: http.IncomingMessage): Promise<unknown> {
+/** Reads the whole body of a short answer. */
+export async function readShortBody(answer: http.IncomingMessage): Promise<Buffer> {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const part of receivedParts(answer)) {
     size += part.length;
-    if (size > MAX_JSON_BYTES) throw aiError("provider-error");
+    if (size > MAX_SHORT_ANSWER_BYTES) throw aiError("provider-error", "answer too large");
     parts.push(part);
   }
+  return Buffer.concat(parts);
+}
+
+/** Reads a short JSON answer, such as a list of models. */
+export async function readJson(answer: http.IncomingMessage): Promise<unknown> {
+  const body = await readShortBody(answer);
   try {
-    return JSON.parse(Buffer.concat(parts).toString("utf8"));
+    return JSON.parse(body.toString("utf8"));
   } catch {
     throw aiError("provider-error");
   }

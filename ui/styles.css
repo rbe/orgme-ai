@@ -81,3 +81,24 @@
   gap: 8px;
   justify-content: space-between;
 }
+.orgme-ai-source {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.orgme-ai-source > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.orgme-ai-source p {
+  overflow-wrap: anywhere;
+}
+.orgme-ai-tools {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  max-height: 20rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}

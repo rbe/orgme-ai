@@ -3,11 +3,12 @@ import type https from "node:https";
 import { AiService } from "./aiService.ts";
 import { prepareClients } from "./clients.ts";
 import { startServer } from "./httpServer.ts";
-import { providerSender } from "./outbound.ts";
+import { providerSender, requestSender } from "./outbound.ts";
 import type { ReadPageFile } from "./pageFiles.ts";
 import type { StartOptions } from "./startOptions.ts";
 import { containerFacts } from "./thisMachine.ts";
 import { ensureServerCertificate } from "./tls-cert.ts";
+import { ToolBox } from "./toolBox.ts";
 
 function describeAi(service: AiService): string {
   const { local, cloud } = service.settings();
@@ -27,14 +28,16 @@ export async function start(
   const facts = containerFacts(env);
   const service = new AiService(options.settingsFolder, providerSender(facts), facts);
   const ai = describeAi(service);
+  const { settingsFolder, memoryFolder } = options;
+  const tools = new ToolBox({ settingsFolder, memoryFolder, send: requestSender(facts), facts });
   const tokens = options.dataFolder ? prepareClients(options.dataFolder, cert) : null;
   const server = await startServer(
     { host: options.host, port: options.port, cert, key },
-    { service, version, tokens, page, log },
+    { service, tools, version, tokens, page, log },
   );
   const { port } = server.address() as AddressInfo;
   log(
-    `orgme-ai ${version} at https://${options.host}:${port}, settings in ${options.settingsFolder}, ${ai}`,
+    `orgme-ai ${version} at https://${options.host}:${port}, settings in ${settingsFolder}, memory in ${memoryFolder ?? "no folder"}, ${ai}`,
   );
   return server;
 }

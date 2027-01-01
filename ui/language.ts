@@ -89,6 +89,50 @@ const TEXTS = {
       "Ollama sends this model to its cloud, so it is no local AI. Choose a model without cloud in its name.",
     "code_settings-file":
       "The AI service cannot read or write settings.json in its settings folder. Correct the file or delete it.",
+    toolsTitle: "Tools for the assistant",
+    toolsIntro:
+      "With a tool, the AI can do more than answer: read a web page, search the web, or remember something. Every switch starts off. Before a tool sends something to the internet or to your own server, OrgMe shows you what it sends and waits for your yes.",
+    toolSwitch: "{app} may use {source}",
+    webFetchTitle: "Web Fetch",
+    webFetchIntro: "Reads one public web page and gives its text to the AI.",
+    braveIntro: "Searches the web. Your words go to {host}. You need your own key from Brave.",
+    braveKey: "Key of Brave Search",
+    braveNeedsKey: "Type a key first. Then you can turn on the switch.",
+    memoryTitle: "Memory",
+    memoryIntro:
+      "Keeps notes from your conversations as text files in the folder OrgMe/agent-memory of your home folder. You can read, change, and delete them there. When the AI changes or deletes a note, its last text stays in the folder .previous. OrgMe does not ask before it writes a note. When an app uses the cloud AI, the notes that the AI reads go there too.",
+    memoryNoFolder: "This copy of the AI service has no folder for the notes.",
+    addServerTitle: "Add your own MCP server",
+    serverName: "Short name",
+    serverNameHint: "Such as notes. The name of each tool starts with it.",
+    serverAddressHint: "The web address of the server, such as https://example.org/mcp.",
+    serverAddressMissing: "Type the web address of the server.",
+    addServer: "Add the server",
+    serverAdded: "{name} is added. Load its tools now.",
+    loadTools: "Load the tools from {host}",
+    loadingTools: "Loading the tools.",
+    toolsLoaded: "The tools are loaded.",
+    loadToolsFirst: "Load the tools first. Then you can turn on the switch.",
+    serverNoTools: "The server has no tool.",
+    serverOneTool: "1 tool",
+    serverToolCount: "{count} tools",
+    kind_read: "reads",
+    kind_write: "writes",
+    kind_delete: "can change or delete",
+    removeServer: "Remove {name}",
+    removeServerAndKey: "Remove {name} and its key",
+    "code_name-wrong":
+      "The name has 1 to 15 small letters and digits and starts with a letter. It is not web, brave, or memory.",
+    "code_name-taken": "Another server has this name. Choose another one.",
+    "code_too-many-tools":
+      "An app gets at most 30 tools. Turn off another switch of this app first.",
+    "tool_not-found": "{host} does not have this address.",
+    "tool_provider-error":
+      "{host} did not answer as an MCP server. Check the address and, if the server needs one, the key.",
+    "tool_address-wrong":
+      "This is not the address of a server. It starts with http:// or https:// and has no user name, no password, and nothing after a ? or a #.",
+    "tool_settings-file":
+      "The AI service cannot read or write tools.json in its settings folder. Correct the file or delete it.",
     noAnswer: "The AI service does not answer. Check that its container runs.",
     errorStatus: "The AI service answered with status {status}.",
   },
@@ -179,6 +223,52 @@ const TEXTS = {
       "Ollama schickt dieses Modell an seine Cloud, also ist es keine lokale KI. Wählen Sie ein Modell ohne cloud im Namen.",
     "code_settings-file":
       "Der KI-Dienst kann settings.json in seinem Ordner nicht lesen oder schreiben. Korrigieren oder löschen Sie die Datei.",
+    toolsTitle: "Werkzeuge für den Assistenten",
+    toolsIntro:
+      "Mit einem Werkzeug kann die KI mehr als antworten: eine Webseite lesen, im Web suchen oder sich etwas merken. Am Anfang sind alle Schalter aus. Bevor ein Werkzeug etwas ins Internet oder an Ihren eigenen Server sendet, zeigt OrgMe Ihnen, was es sendet, und wartet auf Ihr Ja.",
+    toolSwitch: "{app} darf „{source}“ nutzen",
+    webFetchTitle: "Webseite lesen",
+    webFetchIntro: "Liest eine öffentliche Webseite und gibt ihren Text an die KI.",
+    braveIntro:
+      "Sucht im Web. Ihre Wörter gehen an {host}. Sie brauchen einen eigenen Schlüssel von Brave.",
+    braveKey: "Schlüssel von Brave Search",
+    braveNeedsKey:
+      "Geben Sie zuerst einen Schlüssel ein. Dann können Sie den Schalter einschalten.",
+    memoryTitle: "Gedächtnis",
+    memoryIntro:
+      "Hebt Notizen aus Ihren Gesprächen als Textdateien im Ordner OrgMe/agent-memory Ihres Benutzerordners auf. Dort können Sie sie lesen, ändern und löschen. Wenn die KI eine Notiz ändert oder löscht, bleibt ihr letzter Text im Ordner .previous. OrgMe fragt nicht, bevor es eine Notiz schreibt. Wenn eine App die Cloud-KI nutzt, gehen auch die Notizen dorthin, die die KI liest.",
+    memoryNoFolder: "Diese Kopie des KI-Dienstes hat keinen Ordner für die Notizen.",
+    addServerTitle: "Eigenen MCP-Server hinzufügen",
+    serverName: "Kurzer Name",
+    serverNameHint: "Zum Beispiel notizen. Der Name jedes Werkzeugs beginnt damit.",
+    serverAddressHint: "Die Webadresse des Servers, zum Beispiel https://example.org/mcp.",
+    serverAddressMissing: "Geben Sie die Webadresse des Servers ein.",
+    addServer: "Server hinzufügen",
+    serverAdded: "{name} ist hinzugefügt. Laden Sie jetzt seine Werkzeuge.",
+    loadTools: "Werkzeuge von {host} laden",
+    loadingTools: "Die Werkzeuge werden geladen.",
+    toolsLoaded: "Die Werkzeuge sind geladen.",
+    loadToolsFirst: "Laden Sie zuerst die Werkzeuge. Dann können Sie den Schalter einschalten.",
+    serverNoTools: "Der Server hat kein Werkzeug.",
+    serverOneTool: "1 Werkzeug",
+    serverToolCount: "{count} Werkzeuge",
+    kind_read: "liest",
+    kind_write: "schreibt",
+    kind_delete: "kann ändern oder löschen",
+    removeServer: "{name} entfernen",
+    removeServerAndKey: "{name} und den Schlüssel entfernen",
+    "code_name-wrong":
+      "Der Name hat 1 bis 15 kleine Buchstaben ohne Umlaute und Ziffern und beginnt mit einem Buchstaben. Er ist nicht web, brave oder memory.",
+    "code_name-taken": "Ein anderer Server hat diesen Namen. Wählen Sie einen anderen.",
+    "code_too-many-tools":
+      "Eine App bekommt höchstens 30 Werkzeuge. Schalten Sie zuerst einen anderen Schalter dieser App aus.",
+    "tool_not-found": "{host} kennt diese Adresse nicht.",
+    "tool_provider-error":
+      "{host} hat nicht wie ein MCP-Server geantwortet. Prüfen Sie die Adresse und, wenn der Server einen braucht, den Schlüssel.",
+    "tool_address-wrong":
+      "Das ist keine Adresse eines Servers. Sie beginnt mit http:// oder https:// und hat keinen Benutzernamen, kein Passwort und nichts nach einem ? oder #.",
+    "tool_settings-file":
+      "Der KI-Dienst kann tools.json in seinem Ordner nicht lesen oder schreiben. Korrigieren oder löschen Sie die Datei.",
     noAnswer: "Der KI-Dienst antwortet nicht. Prüfen Sie, ob sein Container läuft.",
     errorStatus: "Der KI-Dienst antwortet mit Status {status}.",
   },
