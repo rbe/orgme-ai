@@ -68,6 +68,15 @@ function parseServerUrl(value: unknown): URL {
   return parseAddress(value.trim(), "a server");
 }
 
+/** Refuses a key that would go to another machine without https. */
+export function assertServerKeyIsSafe(
+  { url, key }: Pick<McpServer, "url" | "key">,
+  facts: ContainerFacts,
+): void {
+  const address = new URL(url);
+  assertKeyIsSafe(isOnThisMachine(address, facts), address, key);
+}
+
 function parseServer(body: unknown, stored: ToolSettings, facts: ContainerFacts): McpServer {
   const given = objectOf(body);
   const known = stored.servers.find(({ id }) => id === given.id);
@@ -79,7 +88,7 @@ function parseServer(body: unknown, stored: ToolSettings, facts: ContainerFacts)
   const sameUrl = known?.url === url.href;
   const givenKey = readKey({ ...given, apiKey: given.key }, `servers.${name}`);
   const key = givenKey === undefined ? (sameUrl ? known.key : null) : givenKey;
-  assertKeyIsSafe(isOnThisMachine(url, facts), url, key);
+  assertServerKeyIsSafe({ url: url.href, key }, facts);
   return {
     id: known?.id ?? randomUUID(),
     name,

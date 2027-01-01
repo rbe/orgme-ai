@@ -3,6 +3,7 @@ import type http from "node:http";
 import net from "node:net";
 import type { AiToolAnswer } from "@rbe/orgme-contract";
 import { textOf } from "../jsonValue.ts";
+import { aiError } from "../requestError.ts";
 import { readShortBody, type SendRequest } from "../outbound.ts";
 import { answered, MAX_ANSWER_CHARS, refused, routeOf, type OfferedTool } from "./offeredTool.ts";
 import { textOfPage } from "./pageText.ts";
@@ -41,8 +42,16 @@ export function isPublicAddress(address: string): boolean {
 /** Finds the IPv4 addresses of a name. */
 export type FindAddresses = (host: string) => Promise<string[]>;
 
-export const addressesOfName: FindAddresses = async (host) =>
-  (await dns.lookup(host, { family: 4, all: true })).map(({ address }) => address);
+export const addressesOfName: FindAddresses = async (host) => {
+  try {
+    return (await dns.lookup(host, { family: 4, all: true })).map(({ address }) => address);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    // No such name, mostly a wrong address of the model, which can correct it.
+    if (code === "ENOTFOUND") return [];
+    throw aiError("unreachable", code);
+  }
+};
 
 function parsePageAddress(text: string): URL | string {
   if (!URL.canParse(text)) return "url is not a web address.";
@@ -56,9 +65,21 @@ function parsePageAddress(text: string): URL | string {
   return url;
 }
 
-async function publicAddressOf(url: URL, find: FindAddresses): Promise<string | null> {
+/** Rejects when the signal ends the call. The system has no way to stop its search for a name. */
+function orEnd<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+    work.then(resolve, reject);
+  });
+}
+
+async function publicAddressOf(
+  url: URL,
+  find: FindAddresses,
+  signal: AbortSignal,
+): Promise<string | null> {
   if (net.isIP(url.hostname)) return isPublicAddress(url.hostname) ? url.hostname : null;
-  const addresses = await find(url.hostname).catch(() => []);
+  const addresses = await orEnd(find(url.hostname), signal);
   // One private address among them is enough to refuse, because the name is then not a public page.
   return addresses.length > 0 && addresses.every(isPublicAddress) ? addresses[0] : null;
 }
@@ -118,7 +139,7 @@ async function fetchPage(
 ): Promise<AiToolAnswer> {
   let url = first;
   for (let step = 0; step <= MAX_REDIRECTS; step += 1) {
-    const address = await publicAddressOf(url, find);
+    const address = await publicAddressOf(url, find, signal);
     if (!address) return refused(`${url.hostname} has no public IPv4 address.`);
     const answer = await send({
       method: "GET",

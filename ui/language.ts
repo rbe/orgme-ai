@@ -100,7 +100,7 @@ const TEXTS = {
     braveNeedsKey: "Type a key first. Then you can turn on the switch.",
     memoryTitle: "Memory",
     memoryIntro:
-      "Keeps notes from your conversations as text files in the folder OrgMe/agent-memory of your home folder. You can read, change, and delete them there. OrgMe does not ask before it writes a note. When an app uses the cloud AI, the notes that the AI reads go there too.",
+      "Keeps notes from your conversations as text files in the folder OrgMe/agent-memory of your home folder. You can read, change, and delete them there. When the AI changes or deletes a note, its last text stays in the folder .previous. OrgMe does not ask before it writes a note. When an app uses the cloud AI, the notes that the AI reads go there too.",
     memoryNoFolder: "This copy of the AI service has no folder for the notes.",
     addServerTitle: "Add your own MCP server",
     serverName: "Short name",
@@ -236,7 +236,7 @@ const TEXTS = {
       "Geben Sie zuerst einen Schlüssel ein. Dann können Sie den Schalter einschalten.",
     memoryTitle: "Gedächtnis",
     memoryIntro:
-      "Hebt Notizen aus Ihren Gesprächen als Textdateien im Ordner OrgMe/agent-memory Ihres Benutzerordners auf. Dort können Sie sie lesen, ändern und löschen. OrgMe fragt nicht, bevor es eine Notiz schreibt. Wenn eine App die Cloud-KI nutzt, gehen auch die Notizen dorthin, die die KI liest.",
+      "Hebt Notizen aus Ihren Gesprächen als Textdateien im Ordner OrgMe/agent-memory Ihres Benutzerordners auf. Dort können Sie sie lesen, ändern und löschen. Wenn die KI eine Notiz ändert oder löscht, bleibt ihr letzter Text im Ordner .previous. OrgMe fragt nicht, bevor es eine Notiz schreibt. Wenn eine App die Cloud-KI nutzt, gehen auch die Notizen dorthin, die die KI liest.",
     memoryNoFolder: "Diese Kopie des KI-Dienstes hat keinen Ordner für die Notizen.",
     addServerTitle: "Eigenen MCP-Server hinzufügen",
     serverName: "Kurzer Name",

@@ -7,9 +7,17 @@ import type { ContainerFacts } from "./thisMachine.ts";
 import { braveSearchTool } from "./tools/braveSearch.ts";
 import { fitsContract, loadTools, serverTools } from "./tools/mcpServer.ts";
 import { memoryTools } from "./tools/memory.ts";
-import type { OfferedTool } from "./tools/offeredTool.ts";
+import { shortened, type OfferedTool } from "./tools/offeredTool.ts";
 import { webFetchTool, type FindAddresses } from "./tools/webFetch.ts";
-import { parseTools, readTools, toolsView, writeTools, type ToolSettings } from "./toolSettings.ts";
+import {
+  assertServerKeyIsSafe,
+  parseTools,
+  readTools,
+  toolsView,
+  writeTools,
+  type McpServer,
+  type ToolSettings,
+} from "./toolSettings.ts";
 
 // What the routes can do with the tools of the owner (docs/adr/ADR-2027-01-01-enk.md): show and
 // change them, list them for an app, and call one. Each source is a module in tools/.
@@ -56,15 +64,25 @@ const HOST_ERROR_TEXT: Partial<Record<string, string>> = {
 
 /** A failure on the way to a host, with a text that speaks of the tool and not of an AI. */
 function hostError(error: unknown): unknown {
-  const { name } = error as Error;
-  // The time limit ended the call. An app that stopped comes not here.
-  const known =
-    name === "TimeoutError" || name === "AbortError" ? aiError("unreachable", "time limit") : error;
-  if (!(known instanceof RequestError)) return known;
-  const text = HOST_ERROR_TEXT[known.code ?? ""];
+  const text = error instanceof RequestError && HOST_ERROR_TEXT[error.code ?? ""];
   return text
-    ? new RequestError(known.status, text, known.code, known.cause, known.providerStatus)
-    : known;
+    ? new RequestError(error.status, text, error.code, error.cause, error.providerStatus)
+    : error;
+}
+
+/** Runs a work that ends with the app that asked, or at the time limit. */
+async function withinLimit<T>(
+  app: AbortSignal,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const limit = AbortSignal.timeout(CALL_LIMIT_MS);
+  try {
+    return await work(AbortSignal.any([app, limit]));
+  } catch (error) {
+    if (app.aborted) throw error;
+    // Each source has its own error for a request that the limit stopped.
+    throw hostError(limit.aborted ? aiError("unreachable", "time limit") : error);
+  }
 }
 
 export interface ToolBoxParts {
@@ -110,8 +128,9 @@ export class ToolBox {
     const { id } = objectOf(body);
     const server = this.stored().servers.find((known) => known.id === id);
     if (!server) throw new RequestError(404, "This server does not exist.");
-    const limited = AbortSignal.any([signal, AbortSignal.timeout(CALL_LIMIT_MS)]);
-    const tools = await this.answerOf(loadTools(server, this.parts.send, limited), signal);
+    const tools = await withinLimit(signal, (limited) =>
+      loadTools(server, this.sendTo(server), limited),
+    );
     if (!tools.every(fitsContract))
       throw aiError("provider-error", "a tool without a usable input");
     // The owner can have changed the settings while the server answered.
@@ -120,6 +139,15 @@ export class ToolBox {
       throw new RequestError(404, "This server does not exist.");
     const servers = now.servers.map((known) => (known.id === id ? { ...known, tools } : known));
     return this.store({ ...now, servers });
+  }
+
+  /** Checks the key before each request, because a person can change the file. */
+  private sendTo(server: McpServer): SendRequest {
+    const { send, facts } = this.parts;
+    return async (request) => {
+      assertServerKeyIsSafe(server, facts);
+      return send(request);
+    };
   }
 
   private offeredTo(app: AiApp): OfferedTool[] {
@@ -133,7 +161,7 @@ export class ToolBox {
       ...(memory.apps.includes(app) && memoryFolder ? memoryTools(memoryFolder) : []),
       ...servers
         .filter(({ apps }) => apps.includes(app))
-        .flatMap((server) => serverTools(server, send)),
+        .flatMap((server) => serverTools(server, this.sendTo(server))),
     ];
     // No save goes over the limit. A file that a person changed can, and a longer list is no list.
     return offered.slice(0, MAX_TOOLS);
@@ -159,15 +187,7 @@ export class ToolBox {
         "The owner has to confirm a call of this tool.",
         "owner-action-missing",
       );
-    const limited = AbortSignal.any([signal, AbortSignal.timeout(CALL_LIMIT_MS)]);
-    return this.answerOf(offered.run(args, limited), signal);
-  }
-
-  private async answerOf<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-    try {
-      return await work;
-    } catch (error) {
-      throw signal.aborted ? error : hostError(error);
-    }
+    const { text, failed } = await withinLimit(signal, (limited) => offered.run(args, limited));
+    return { text: shortened(text), failed };
   }
 }

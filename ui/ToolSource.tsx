@@ -1,6 +1,6 @@
 import type { AiApp } from "@rbe/orgme-contract";
 import { Btn } from "@rbe/orgme-ui";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { TOOL_APPS } from "../shared/tools.ts";
 import { ActionResult } from "./ActionResult.tsx";
 import { appTitle } from "./appTitle.ts";
@@ -62,23 +62,33 @@ export function AppSwitches({
 export function ToolKeyField({
   label,
   stored,
+  saving,
   save,
   t,
 }: {
   label: string;
   stored: boolean;
+  saving: Action<void>;
   /** null removes the key. */
-  save: (key: string | null) => Promise<void>;
+  save: (key: string | null) => Promise<unknown>;
   t: Translate;
 }) {
   const id = useId();
   const [key, setKey] = useState("");
-  const store = async () => {
+  const field = useRef<HTMLInputElement>(null);
+  const store = () => {
     const typed = key.trim();
     if (!typed) return;
-    await save(typed);
-    // What the owner typed during the save stays.
-    setKey((now) => (now === key ? "" : now));
+    void saving.run(async () => {
+      await save(typed);
+      // What the owner typed during the save stays, and so does a key that was not saved.
+      setKey((now) => (now === key ? "" : now));
+    });
+  };
+  const remove = () => {
+    // The pressed button goes away, so the focus moves to a field that stays.
+    field.current?.focus();
+    void saving.run(async () => void (await save(null)));
   };
   return (
     <div className="orgme-ai-field">
@@ -86,18 +96,19 @@ export function ToolKeyField({
       <div className="orgme-ai-row">
         <input
           id={id}
+          ref={field}
           type="password"
           autoComplete="off"
           value={key}
           aria-describedby={stored ? `${id}-hint` : undefined}
           onChange={(event) => setKey(event.target.value)}
-          onBlur={() => void store()}
+          onBlur={store}
           onKeyDown={(event) => {
-            if (event.key === "Enter") void store();
+            if (event.key === "Enter") store();
           }}
         />
         {stored && (
-          <Btn variant="secondary" onClick={() => void save(null)}>
+          <Btn variant="secondary" onClick={remove}>
             {t("removeKey")}
           </Btn>
         )}

@@ -42,7 +42,8 @@ function BraveSearch({ tools, save, t }: SourceProps) {
       <ToolKeyField
         label={t("braveKey")}
         stored={keySet}
-        save={(key) => saving.run(async () => void (await save(setBraveKey(key))))}
+        saving={saving}
+        save={(key) => save(setBraveKey(key))}
         t={t}
       />
       <AppSwitches

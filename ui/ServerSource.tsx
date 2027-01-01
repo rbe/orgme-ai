@@ -58,7 +58,8 @@ export function ServerSource({
       <ToolKeyField
         label={t("keyOptional")}
         stored={keySet}
-        save={(key) => saving.run(async () => void (await save(setServerKey(id, key))))}
+        saving={saving}
+        save={(key) => save(setServerKey(id, key))}
         t={t}
       />
       <div>

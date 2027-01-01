@@ -1,6 +1,6 @@
 // id: ADR-2027-01-01-enk
 import { toolListProblems } from "@rbe/orgme-contract";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { OutboundRequest } from "./outbound.ts";
 import { answerAs, withoutSession, type Ran } from "./testing/fakeMcpServer.ts";
 import {
@@ -175,21 +175,42 @@ describe("the limits", () => {
     expect(toolListProblems(box.list("orgme"))).toEqual([]);
   });
 
-  it("ends a call after 25 seconds, and says that the host did not answer", async () => {
+  const onlyServer = { servers: [{ ...server(1), ...ON }] };
+  it.each([
+    ["brave_search", { braveSearch: { key: "k", ...ON } }],
+    ["notes_t0", onlyServer],
+  ])("end a call of %s after 25 seconds", async (name, settings) => {
     const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((limit) => {
       expect(limit).toBe(25_000);
       const controller = new AbortController();
       setTimeout(() => controller.abort(new DOMException("late", "TimeoutError")), 20);
       return controller.signal;
     });
+    onTestFinished(() => timeout.mockRestore());
     host.reply(() => undefined);
-    const box = toolBox({ braveSearch: { key: "k", ...ON } });
     const running = new AbortController().signal;
     await expect(
-      box.call("orgme", "brave_search", { query: "x" }, true, running),
-    ).rejects.toMatchObject({ status: 502, message: "The host of the tool does not answer." });
-    timeout.mockRestore();
+      toolBox(settings).call("orgme", name, { query: "x" }, true, running),
+    ).rejects.toMatchObject({
+      status: 502,
+      code: "unreachable",
+      message: "The host of the tool does not answer.",
+    });
   });
+
+  it("cut the text of a tool at 20,000 characters", async () => {
+    host.reply(json({ web: { results: [{ description: "x".repeat(30_000) }] } }));
+    const box = toolBox({ braveSearch: { key: "k", ...ON } });
+    const { text } = await box.call("orgme", "brave_search", { query: "x" }, true, signal());
+    expect(text).toMatch(/^.{1,20000} \[shortened\]$/s);
+  });
+});
+
+it("sends no key without https, also when a person wrote it into the file", async () => {
+  const wrong = { ...NOTES, id: "1", url: "http://mcp.example/mcp", tools: null };
+  const box = toolBox({ servers: [wrong] });
+  await expect(box.load({ id: "1" }, signal())).rejects.toMatchObject({ code: "key-needs-https" });
+  expect(asked).toEqual([]);
 });
 
 it("runs a tool of the machine without the owner, and no tool that is off or unknown", async () => {

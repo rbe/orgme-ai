@@ -1,5 +1,6 @@
 import type http from "node:http";
 import { Readable } from "node:stream";
+import { setTimeout } from "node:timers/promises";
 import {
   Client,
   ProtocolError,
@@ -19,7 +20,7 @@ import { version } from "../../package.json" with { type: "json" };
 import { codeOfStatus, MAX_SHORT_ANSWER_BYTES, type SendRequest } from "../outbound.ts";
 import { aiError, RequestError } from "../requestError.ts";
 import type { McpServer } from "../toolSettings.ts";
-import { routeOf, shortened, type OfferedTool } from "./offeredTool.ts";
+import { routeOf, type OfferedTool } from "./offeredTool.ts";
 
 // An MCP server that the owner added by its address (docs/adr/ADR-2027-01-01-enk.md). Each load
 // and each call is a connection of its own. The package speaks the protocol in both of its forms.
@@ -27,6 +28,7 @@ import { routeOf, shortened, type OfferedTool } from "./offeredTool.ts";
 
 const MAX_PAGES = 10;
 const MAX_NAME_LENGTH = 40;
+const END_LIMIT_MS = 1000;
 
 /** What went wrong on the way to the server. The package hides it behind errors of its own. */
 class Trouble {
@@ -142,6 +144,9 @@ async function withServer<T>(
       throw error;
     throw trouble.error ?? aiError("provider-error", (error as Error).name);
   } finally {
+    // A server with sessions keeps each one until it is ended. Its answer is not worth a long wait.
+    const ended = transport.terminateSession().catch(() => undefined);
+    await Promise.race([ended, setTimeout(END_LIMIT_MS, undefined, { ref: false })]);
     await client.close().catch(() => undefined);
   }
 }
@@ -180,7 +185,7 @@ function textOfContent(content: CallToolResult["content"][number]): string {
 function answerOf(result: CallToolResult): AiToolAnswer {
   const text = (result.content ?? []).map(textOfContent).join("\n");
   const structured = result.structuredContent ? JSON.stringify(result.structuredContent) : "";
-  return { text: shortened(text || structured || "Done."), failed: result.isError === true };
+  return { text: text || structured || "Done.", failed: result.isError === true };
 }
 
 async function callTool(
@@ -193,16 +198,17 @@ async function callTool(
   try {
     return await withServer(server, send, signal, async (client, running) =>
       // With the stored definition, the package neither asks for the tools again nor repeats the call.
+      // Without an output schema it reports no failure after the tool did its work.
       answerOf(
         await client.callTool(
           { name: tool.name, arguments: args },
-          { signal: running, toolDefinition: tool },
+          { signal: running, toolDefinition: { ...tool, outputSchema: undefined } },
         ),
       ),
     );
   } catch (error) {
     // The server refuses the call, mostly because of an argument. The model can correct that.
-    if (error instanceof ProtocolError) return { text: shortened(error.message), failed: true };
+    if (error instanceof ProtocolError) return { text: error.message, failed: true };
     throw error;
   }
 }

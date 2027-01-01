@@ -12,6 +12,18 @@ it("keeps the text, one line for each block, and the address of each link", () =
   );
 });
 
-it("reads a page with many open tags in one pass", () => {
-  expect(textOfPage(`${"<div>".repeat(50_000)}end`, "https://page.example")).toBe("end");
+it("stops at a page that is too deep or has too much text", () => {
+  const started = performance.now();
+  const deep = textOfPage(`top${"<b>".repeat(1_300_000)}end`, "https://page.example");
+  expect(deep).toBe("top\n[The page is too large. The rest is left out.]");
+  const links = `<a href="#">x</a>`.repeat(200_000);
+  const long = textOfPage(links, `https://page.example/${"y".repeat(450)}`);
+  expect(long.length).toBeLessThan(5_000_000);
+  expect(long).toContain("too large");
+  expect(performance.now() - started).toBeLessThan(5_000);
+});
+
+it("leaves out an address that is very long", () => {
+  const html = `<a href="/${"y".repeat(600)}">x</a>`;
+  expect(textOfPage(html, "https://page.example")).toBe("x");
 });

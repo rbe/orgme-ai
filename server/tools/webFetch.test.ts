@@ -25,10 +25,10 @@ beforeEach(() => {
 afterAll(() => host.close());
 
 const fetchPage = (url: unknown, start?: number) =>
-  webFetchTool(sendToHost(host, asked), async (name) => {
-    if (!NAMES[name]) throw new Error("ENOTFOUND");
-    return NAMES[name];
-  }).run({ url, start }, AbortSignal.timeout(5000));
+  webFetchTool(sendToHost(host, asked), async (name) => NAMES[name] ?? []).run(
+    { url, start },
+    AbortSignal.timeout(5000),
+  );
 
 const page = (type: string, body: string | Buffer) =>
   host.reply((_req, res) => res.writeHead(200, { "content-type": type }).end(body));

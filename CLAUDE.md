@@ -13,6 +13,7 @@ This project ships as a container image, with a manual publish.
 | UI package     | `@rbe/orgme-ai/ui`, the settings page for OrgMe                      |
 | API            | `shared/openapi.json`                                                |
 | Smoke needle   | `cloudApps`                                                          |
+| UI languages   | German and English                                                   |
 | Default branch | `main`                                                               |
 
 The rules inside the service are [ADR-2026-12-26-dst](docs/adr/ADR-2026-12-26-dst.md). The rule between the service and an app is rule 18 of [ADR-0001 of rbe/orgme-contract](https://github.com/rbe/orgme-contract/blob/main/docs/adr/ADR-0001.md). A change of a route changes `shared/openapi.json` in the same commit. The pipeline facts are in `docs/pipeline-rules.md`.

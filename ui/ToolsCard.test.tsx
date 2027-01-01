@@ -104,7 +104,18 @@ describe("the built-in tools", () => {
     await user.click(brave.getByRole("switch"));
     await user.click(brave.getByRole("button", { name: "Remove the stored key" }));
     expect(await brave.findByText(/Type a key first/)).toBeVisible();
+    expect(brave.getByLabelText("Key of Brave Search")).toHaveFocus();
     expect(fake.stored.braveSearch).toEqual({ keySet: false, apps: [] });
+  });
+
+  it("keep a typed key that was not saved", async () => {
+    const fake = service(EMPTY);
+    fake.refuses = "key-wrong";
+    const user = show();
+    const brave = await source("Brave Search");
+    await user.type(brave.getByLabelText("Key of Brave Search"), "new-key{Enter}");
+    expect(await brave.findByText(/a character that no key has/)).toBeVisible();
+    expect(brave.getByLabelText("Key of Brave Search")).toHaveValue("new-key");
   });
 
   it("say when there is no folder for the memory", async () => {
@@ -186,6 +197,8 @@ describe("an own server", () => {
     await user.click(add.getByRole("button", { name: "Add the server" }));
     expect(await add.findByText(/only over https/)).toBeVisible();
     expect(add.getByLabelText("Address")).toHaveValue("http://mcp.example");
+    expect(add.getByLabelText("Address")).toBeInvalid();
+    expect(add.getByLabelText("Short name")).toBeValid();
   });
 
   it("says which server did not answer", async () => {

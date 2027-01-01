@@ -62,6 +62,7 @@ describe("the tools that the page saves", () => {
     [{ name: "a".repeat(16) }, "name-wrong"],
     [{ url: "ftp://mcp.example" }, "address-wrong"],
     [{ url: "https://user:word@mcp.example" }, "address-wrong"],
+    [{ url: "https://mcp.example/mcp?key=secret" }, "address-wrong"],
     [{ url: 7 }, "address-wrong"],
     [{ url: "http://mcp.example/mcp" }, "key-needs-https"],
     [{ key: "two\nlines" }, "key-wrong"],

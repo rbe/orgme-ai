@@ -54,6 +54,21 @@ describe.each([
 ])("an MCP server %s", (_form, start) => {
   beforeEach(() => answerAs(host, start()));
 
+  it("ends its session when it has one", async () => {
+    await loaded();
+    const ended = host.seen.filter(({ method }) => method === "DELETE");
+    const hasSession = host.seen.some(({ headers }) => headers["mcp-session-id"]);
+    expect(ended).toHaveLength(hasSession ? 1 : 0);
+  });
+
+  it("does not say that a tool failed because its answer has another shape", async () => {
+    const server = await loaded();
+    const outputSchema = { type: "object" as const, required: ["count"] };
+    const tools = server.tools!.map((tool) => ({ ...tool, outputSchema }));
+    const answer = await call({ ...server, tools }, "notes_echo_text", { text: "hi" });
+    expect(answer).toEqual({ text: "heard hi", failed: false });
+  });
+
   it("gives its tools, in the form of the contract", async () => {
     const server = await loaded();
     const tools = serverTools(server, sendToHost(host)).map(({ tool }) => tool);
