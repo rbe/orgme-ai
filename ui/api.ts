@@ -5,6 +5,7 @@ import type {
   SettingsView,
   TestAnswer,
 } from "../shared/settings.ts";
+import type { LoadQuestion, ToolsDraft, ToolsView } from "../shared/tools.ts";
 
 // The calls of the page to the AI service (shared/openapi.json).
 
@@ -58,3 +59,11 @@ export const listModels = (apiBase: string, question: ModelsQuestion) =>
 
 export const sendTestQuestion = (apiBase: string, place: Place) =>
   call<TestAnswer>(`${apiBase}/settings/test`, "POST", { place });
+
+export const readTools = (apiBase: string) => call<ToolsView>(`${apiBase}/settings/tools`);
+
+export const saveTools = (apiBase: string, draft: ToolsDraft) =>
+  call<ToolsView>(`${apiBase}/settings/tools`, "PUT", draft);
+
+export const loadServerTools = (apiBase: string, id: string) =>
+  call<ToolsView>(`${apiBase}/settings/tools/load`, "POST", { id } satisfies LoadQuestion);

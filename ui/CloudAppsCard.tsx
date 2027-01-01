@@ -3,13 +3,10 @@ import { Badge, Card } from "@rbe/orgme-ui";
 import { useState } from "react";
 import type { CloudApps, SettingsView } from "../shared/settings.ts";
 import { ActionResult } from "./ActionResult.tsx";
+import { appTitle } from "./appTitle.ts";
 import type { Translate } from "./language.ts";
 import { hostOf } from "./providerForm.ts";
 import { useSaving } from "./useSaving.ts";
-
-function appTitle(app: AiApp): string {
-  return app === "orgme" ? "OrgMe" : app;
-}
 
 function AppBadge({ app, settings, t }: { app: AiApp; settings: SettingsView; t: Translate }) {
   if (settings.cloudApps[app])

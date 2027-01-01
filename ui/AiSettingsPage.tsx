@@ -15,6 +15,7 @@ import {
 import { problemText } from "./problem.ts";
 import { draftOfView } from "./providerForm.ts";
 import { ProviderCard } from "./ProviderCard.tsx";
+import { ToolsCard } from "./ToolsCard.tsx";
 import type { ProviderChange } from "./useProviderForm.ts";
 
 const LANGUAGE_NAMES: Record<Language, string> = { de: "Deutsch", en: "English" };
@@ -161,7 +162,10 @@ export function AiSettingsPage({ apiBase, language: ofShell }: AiSettingsPagePro
         </ErrorState>
       )}
       {loaded && "settings" in loaded && (
-        <SettingsCards apiBase={apiBase} first={loaded.settings} t={t} />
+        <>
+          <SettingsCards apiBase={apiBase} first={loaded.settings} t={t} />
+          <ToolsCard apiBase={apiBase} t={t} />
+        </>
       )}
     </div>
   );

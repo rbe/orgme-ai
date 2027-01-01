@@ -29,7 +29,14 @@ The owner sets Web Fetch, Brave Search, Memory, and MCP servers by address in th
 
 ## Develop
 
-Not invoked yet.
+The server got `server/toolBox.ts` with one module for each source in `server/tools/`, and the file `tools.json` with `server/toolSettings.ts`. The reading and writing of a settings file moved from `server/settings.ts` to `server/settingsFile.ts`, so both files follow one rule. `server/outbound.ts` got `requestSender`, which answers each status, and the sender for a provider uses it. The settings page got the card "Tools for the assistant". `make run` mounts the folder of the notes. `GET /health` says `tools: true`, because the check of the contract wants it beside `GET /tools`. The version is 0.6.0. `r-node` was the language skill. `r-review` runs the gates.
+
+- Failed: to let the MCP package report a broken stream, because it waits for an answer that no longer comes. The service now ends the work itself when the stream breaks.
+- Decided: an added server saves with the button "Add the server", because it needs two fields, and the other fields of the page save by themselves. If wrong: one press more.
+- Decided: the name and the address of a server cannot be edited, only its key. To change them, the owner removes the server and adds it again. If wrong: the owner types the values again.
+- Decided: to remove the key of Brave Search turns its switches off, because the tool does nothing without a key. If wrong: the owner turns on one switch again.
+- Decided: an address with a part after `?` is refused, because some servers want a key there, and an address is shown and logged by other programs. If wrong: such a server cannot be added.
+- Decided: the service keeps one older version of each note in `.previous`, because the AI replaces a note without a question. If wrong: some small files more.
 
 ## Review
 

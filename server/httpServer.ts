@@ -179,6 +179,7 @@ const ROUTES: Record<string, Partial<Record<string, Route>>> = {
         name: AI_SERVICE.name,
         version: parts.version,
         contract: CONTRACT_VERSION,
+        tools: true,
       }),
   },
   "/settings": {

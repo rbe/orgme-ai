@@ -415,6 +415,7 @@ describe("the log and the other paths", () => {
       name: "ai",
       version: "1.2.3",
       contract: 4,
+      tools: true,
     });
   });
 

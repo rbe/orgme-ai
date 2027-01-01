@@ -10,19 +10,21 @@ export function ActionResult<T>({
   done,
   t,
   host,
+  about,
 }: {
   now: ActionState<T>;
   running: string;
   done: (result: T) => ReactNode;
   t: Translate;
   host?: string;
+  about?: "provider" | "tool";
 }) {
   return (
     <div className="orgme-ai-result" role="status">
       {now.state === "running" && <p>{running}</p>}
       {now.state === "done" && <p>{done(now.result)}</p>}
       {now.state === "failed" && (
-        <p className="orgme-ai-problem">{problemText(now.problem, t, host)}</p>
+        <p className="orgme-ai-problem">{problemText(now.problem, t, host, about)}</p>
       )}
     </div>
   );
