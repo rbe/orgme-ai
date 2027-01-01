@@ -1,4 +1,4 @@
-// The page has German and English (ADR-0026 decision 10 of rbe/finanzdesk).
+// The page has German and English (ADR-0026 decision 10 of rbe/orgme).
 // The reader switches the language, and the browser keeps the choice.
 
 export type Language = "de" | "en";
