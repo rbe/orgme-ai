@@ -37,7 +37,7 @@ The server got `server/toolBox.ts` with one module for each source in `server/to
 - Decided: to remove the key of Brave Search turns its switches off, because the tool does nothing without a key. If wrong: the owner turns on one switch again.
 - Decided: an address with a part after `?` is refused, because some servers want a key there, and an address is shown and logged by other programs. If wrong: such a server cannot be added.
 - Decided: a model gets the text of an error that a server answers to a call, because it can then correct its argument. The server already knows the argument. If wrong: a text of a server more in the chat.
-- Decided: the service reads at most 1,000,000 characters of the text of a page and 5,000 open tags, because a hostile page could fill the memory. If wrong: the end of a very long page is missing.
+- Decided: the service reads at most 1,000,000 characters of the text of a page and 1,000 open tags, and for at most one second, because a hostile page could fill the memory. If wrong: the end of a very long page is missing.
 - Decided: the service keeps one older version of each note in `.previous`, because the AI replaces a note without a question. If wrong: some small files more.
 
 ## Review

@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { OutboundRequest } from "../outbound.ts";
 import { fakeProvider, sendToHost, type FakeProvider } from "../testing/fakeProvider.ts";
-import { isPublicAddress, webFetchTool } from "./webFetch.ts";
+import { addressesOfName, isPublicAddress, orEnd, webFetchTool } from "./webFetch.ts";
 
 const PUBLIC = "93.184.215.14";
 const NAMES: Record<string, string[]> = {
@@ -41,6 +41,18 @@ const moveTo = (...locations: string[]) => {
     else res.writeHead(200, { "content-type": "text/plain" }).end("arrived");
   });
 };
+
+describe("the search for the address of a name", () => {
+  it("finds the addresses of a name, and none for a name that does not exist", async () => {
+    expect(await addressesOfName("localhost")).toEqual(["127.0.0.1"]);
+    expect(await addressesOfName("no-such-name.invalid")).toEqual([]);
+  });
+
+  it("ends with the call", async () => {
+    const never = new Promise<string[]>(() => undefined);
+    await expect(orEnd(never, AbortSignal.timeout(10))).rejects.toThrow();
+  });
+});
 
 describe("Web Fetch", () => {
   it("answers the text of a page and connects to the address that it checked", async () => {

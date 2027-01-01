@@ -174,7 +174,7 @@ export function memoryTools(folder: string): OfferedTool[] {
     },
     noteTool(notes, "memory_read", "read", "Reads one whole note of the memory.", (name) => {
       const note = notes.read(name);
-      return note ? answered(note.text) : missing(name);
+      return note ? answered(note.text.trimEnd()) : missing(name);
     }),
     noteTool(
       notes,

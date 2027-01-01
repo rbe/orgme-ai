@@ -61,6 +61,17 @@ describe.each([
     expect(ended).toHaveLength(hasSession ? 1 : 0);
   });
 
+  it("ends its session also after a stop", async () => {
+    const server = await loaded();
+    const hasSession = host.seen.some(({ headers }) => headers["mcp-session-id"]);
+    host.seen.length = 0;
+    answerAs(host, start(), () => undefined);
+    const tool = serverTools(server, sendToHost(host))[0];
+    await expect(tool.run({ text: "x" }, AbortSignal.timeout(200))).rejects.toThrow();
+    const ended = host.seen.filter(({ method }) => method === "DELETE");
+    expect(ended).toHaveLength(hasSession ? 1 : 0);
+  });
+
   it("does not say that a tool failed because its answer has another shape", async () => {
     const server = await loaded();
     const outputSchema = { type: "object" as const, required: ["count"] };

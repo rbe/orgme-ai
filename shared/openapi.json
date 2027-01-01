@@ -2129,7 +2129,7 @@
         "properties": {
           "text": {
             "type": "string",
-            "maxLength": 20012
+            "maxLength": 20000
           },
           "failed": {
             "type": "boolean"

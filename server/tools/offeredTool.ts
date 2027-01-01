@@ -18,8 +18,11 @@ export function refused(text: string): AiToolAnswer {
   return { text, failed: true };
 }
 
+const CUT_MARK = " [shortened]";
+
 export function shortened(text: string): string {
-  return text.length > MAX_ANSWER_CHARS ? `${text.slice(0, MAX_ANSWER_CHARS)} [shortened]` : text;
+  if (text.length <= MAX_ANSWER_CHARS) return text;
+  return text.slice(0, MAX_ANSWER_CHARS - CUT_MARK.length) + CUT_MARK;
 }
 
 /** The route of a tool, as rule 17 of the contract names it. */

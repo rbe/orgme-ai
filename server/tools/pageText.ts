@@ -1,10 +1,11 @@
 import { Parser } from "htmlparser2";
 
 // The text of an HTML page for a model: no scripts, one line for each block, and links with
-// their address. A page comes from a stranger, so the text and the depth of the page have a limit.
+// their address. A page comes from a stranger, so the text the depth, and the time have a limit.
 
 const MAX_TEXT = 1_000_000;
-const MAX_DEPTH = 5_000;
+const MAX_DEPTH = 1_000;
+const MAX_MS = 1_000;
 const MAX_LINK = 500;
 /** The limits are checked after each part, so a hostile page goes over them by one part only. */
 const PART = 64 * 1024;
@@ -89,9 +90,12 @@ export function textOfPage(html: string, base: string): string {
     ontext: (text) => page.ontext(text),
     onclosetag: (name) => page.onclosetag(name),
   });
+  // The parser blocks each other request, so it also has a limit in time.
+  const end = performance.now() + MAX_MS;
   for (let start = 0; start < html.length; start += PART) {
     parser.write(html.slice(start, start + PART));
-    if (page.isTooLarge) return `${page.text}\n[The page is too large. The rest is left out.]`;
+    if (page.isTooLarge || performance.now() > end)
+      return `${page.text}\n[The page is too large. The rest is left out.]`;
   }
   parser.end();
   return page.text;

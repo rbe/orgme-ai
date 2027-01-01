@@ -202,7 +202,8 @@ describe("the limits", () => {
     host.reply(json({ web: { results: [{ description: "x".repeat(30_000) }] } }));
     const box = toolBox({ braveSearch: { key: "k", ...ON } });
     const { text } = await box.call("orgme", "brave_search", { query: "x" }, true, signal());
-    expect(text).toMatch(/^.{1,20000} \[shortened\]$/s);
+    expect(text).toHaveLength(20_000);
+    expect(text).toMatch(/ \[shortened\]$/);
   });
 });
 

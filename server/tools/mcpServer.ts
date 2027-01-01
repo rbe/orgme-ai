@@ -1,6 +1,5 @@
 import type http from "node:http";
 import { Readable } from "node:stream";
-import { setTimeout } from "node:timers/promises";
 import {
   Client,
   ProtocolError,
@@ -83,7 +82,7 @@ function responseOf(answer: http.IncomingMessage, trouble: Trouble): Response {
 function mcpFetch(
   server: McpServer,
   send: SendRequest,
-  signal: AbortSignal,
+  running: AbortSignal,
   trouble: Trouble,
 ): FetchLike {
   return async (url, init) => {
@@ -93,6 +92,8 @@ function mcpFetch(
     if (String(url) !== server.url) throw new Error("another address than the one of the server");
     const headers = Object.fromEntries(new Headers(init?.headers));
     if (server.key !== null) headers.authorization = `Bearer ${server.key}`;
+    // The end of a session goes out also when the work was stopped.
+    const signal = method === "DELETE" ? AbortSignal.timeout(END_LIMIT_MS) : running;
     const signals = init?.signal ? [signal, init.signal] : [signal];
     try {
       const answer = await send({
@@ -145,8 +146,7 @@ async function withServer<T>(
     throw trouble.error ?? aiError("provider-error", (error as Error).name);
   } finally {
     // A server with sessions keeps each one until it is ended. Its answer is not worth a long wait.
-    const ended = transport.terminateSession().catch(() => undefined);
-    await Promise.race([ended, setTimeout(END_LIMIT_MS, undefined, { ref: false })]);
+    await transport.terminateSession().catch(() => undefined);
     await client.close().catch(() => undefined);
   }
 }

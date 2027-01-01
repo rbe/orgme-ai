@@ -66,7 +66,7 @@ function parsePageAddress(text: string): URL | string {
 }
 
 /** Rejects when the signal ends the call. The system has no way to stop its search for a name. */
-function orEnd<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+export function orEnd<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
     work.then(resolve, reject);

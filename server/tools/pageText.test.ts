@@ -20,6 +20,8 @@ it("stops at a page that is too deep or has too much text", () => {
   const long = textOfPage(links, `https://page.example/${"y".repeat(450)}`);
   expect(long.length).toBeLessThan(5_000_000);
   expect(long).toContain("too large");
+  const unmatched = `${"<b>".repeat(900)}${"</x>".repeat(1_000_000)}`;
+  expect(textOfPage(unmatched, "https://page.example").length).toBeLessThan(100);
   expect(performance.now() - started).toBeLessThan(5_000);
 });
 

@@ -41,7 +41,7 @@ describe("the memory", () => {
       /^coffee \(\d{4}-\d\d-\d\d\): Drinks it black\. Not after 16:00\.$/,
     );
     expect((await run("find", { query: "milk" })).text).toBe("No note has these words.");
-    expect((await run("read", { name: "tea" })).text).toBe("Green.\n");
+    expect((await run("read", { name: "tea" })).text).toBe("Green.");
   });
 
   it("finds a note that the owner wrote with an editor", async () => {
@@ -89,7 +89,7 @@ describe("the memory", () => {
     expect(await run("replace", { name: "long", text: "y".repeat(20_001) })).toMatchObject({
       failed: true,
     });
-    expect((await run("read", { name: "long" })).text).toBe(`${"x".repeat(20_000)}\n`);
+    expect((await run("read", { name: "long" })).text).toBe("x".repeat(20_000));
     expect(await run("add", { name: "empty", text: " " })).toMatchObject({ failed: true });
   });
 
