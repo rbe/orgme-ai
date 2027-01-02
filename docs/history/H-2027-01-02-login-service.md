@@ -30,7 +30,23 @@ The AI service on its own lets the login service `rbe/orgme-login` sign the brow
 - node: the language skill for the server and the page.
 - shell: `scripts/login-service.sh`, the same script as in `rbe/foodie`.
 - Decided: the server writes the address of the login service into `index.html`, because the page then needs no new route. If wrong: a route can replace it.
+- Decided: `make sign-in` prints a new link, as in the other apps. The sign-in is off on a host port other than 8451. If wrong: the login service needs the address of each port.
 
 ## Review
 
-Not invoked yet.
+- security: `r-reviewer` sent 15 forms of addresses and many methods and bodies to the server. It found no way past the gate.
+- privacy: no personal data. No token and no code in the log.
+- ux-ui-design: the notice stayed after a new sign-in. Fixed: it goes away with the first answer. The notice stays in view while the owner scrolls.
+- api-design: `shared/openapi.json` has the two codes and the answer `503`. The two pages of the sign-in are a named exception.
+- observability: a refused sign-in wrote no line. Fixed.
+- performance: one question a minute for each token, proven by a test.
+
+Tested with the two images in a real browser: sign-in, sign-out, and the notice a minute later. Not tested on a Mac.
+
+Gates: `make gates` passed after the last edit.
+
+- plan: proven: the owner signs in, and a request without a sign-in is refused, `server/login.test.ts`.
+- plan: proven: nothing changes in a pod and without the variable, `server/start.test.ts` and `server/login.test.ts`.
+- plan: proven: `make run` starts the login service only with its image and on port 8451, `server/loginScript.test.ts`.
+- plan: proven: the page shows the sign-out and the notice, and keeps an input, `ui/AiSettingsPage.test.tsx`.
+- regression: none, this change fixes no fault.

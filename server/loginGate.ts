@@ -36,6 +36,8 @@ export type LoginGate = (
   pathname: string,
 ) => Promise<boolean>;
 
+type Log = (line: string) => void;
+
 interface Visit {
   req: http.IncomingMessage;
   res: http.ServerResponse;
@@ -162,15 +164,23 @@ async function startSignIn(visit: Visit, service: LoginService): Promise<void> {
   redirect(res, `${LOGIN_SERVICE.address}/auth?${asked.toString()}`);
 }
 
-async function finishSignIn({ req, res, url }: Visit, service: LoginService): Promise<void> {
+async function finishSignIn(
+  { req, res, url }: Visit,
+  service: LoginService,
+  log: Log,
+): Promise<void> {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const step = code && state ? readStep(req, state) : null;
-  if (!code || step === null) return sendPage(res, 400, REFUSED);
+  const refuse = (reason: string) => {
+    log(`page login: 400 ${reason}`);
+    sendPage(res, 400, REFUSED);
+  };
+  if (!code || step === null) return refuse("no sign-in of this browser");
   setCookie(res, stepCookie(step.state), "", 0);
   const callback = url.origin + LOGIN_PATHS.callback;
   const token = await service.tokenOfCode({ code, verifier: step.verifier, callback });
-  if (token === null) return sendPage(res, 400, REFUSED);
+  if (token === null) return refuse("the login service refused the code");
   setCookie(res, TOKEN_COOKIE, token, TOKEN_SECONDS);
   redirect(res, step.page);
 }
@@ -180,12 +190,12 @@ async function isSignedIn(req: http.IncomingMessage, service: LoginService): Pro
   return token !== "" && (await service.isActive(token));
 }
 
-const SIGN_IN_STEPS: Record<string, typeof startSignIn> = {
+const SIGN_IN_STEPS: Record<string, typeof finishSignIn> = {
   [LOGIN_PATHS.start]: startSignIn,
   [LOGIN_PATHS.callback]: finishSignIn,
 };
 
-export function createLoginGate(service: LoginService, log: (line: string) => void): LoginGate {
+export function createLoginGate(service: LoginService, log: Log): LoginGate {
   async function mayGoOn(req: http.IncomingMessage, res: http.ServerResponse, pathname: string) {
     if (pathname === "/health") return true;
     const step = Object.hasOwn(SIGN_IN_STEPS, pathname) ? SIGN_IN_STEPS[pathname] : undefined;
@@ -195,6 +205,7 @@ export function createLoginGate(service: LoginService, log: (line: string) => vo
       await step(
         { req, res, url: new URL(req.url ?? "/", `https://${req.headers.host}`) },
         service,
+        log,
       );
       return false;
     }

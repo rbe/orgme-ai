@@ -107,6 +107,9 @@ describe("the sign-in at the login service", () => {
       expect(answer.status).toBe(400);
       expect(String(answer.headers["set-cookie"])).not.toContain("the-token");
     }
+    const unknown = "page login: 400 no sign-in of this browser";
+    const old = "page login: 400 the login service refused the code";
+    expect(log.slice(1)).toEqual([unknown, unknown, unknown, old]);
   });
 
   it("works in two tabs, and keeps only the three newest sign-ins that are not finished", async () => {
