@@ -67,8 +67,8 @@ describe("a model that Ollama hands to its cloud", () => {
     const before = provider.seen.length;
     const { question } = parseChatRequest({ messages: [{ role: "user", content: "Hello" }] });
 
-    expect(service.status("emailtodisk")).toMatchObject({ model, external: true });
-    expect(() => service.answer("emailtodisk", question, true, AbortSignal.timeout(5000))).toThrow(
+    expect(service.status("argos")).toMatchObject({ model, external: true });
+    expect(() => service.answer("argos", question, true, AbortSignal.timeout(5000))).toThrow(
       "runs in the cloud of Ollama",
     );
     expect(() => service.saveSettings({ ...emptySettings(), local: local(model) })).toThrow(
