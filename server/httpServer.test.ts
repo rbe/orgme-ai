@@ -84,6 +84,7 @@ async function serve({ local, cloud, cloudFor = [], alone = false }: Setup = {})
         facts: ON_THE_MACHINE,
       }),
       version: "1.2.3",
+      login: null,
       tokens: alone ? null : TOKENS,
       page: (pathname) =>
         pathname === "/" ? { type: "text/html", content: Buffer.from("page") } : null,

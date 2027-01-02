@@ -20,6 +20,8 @@ make run
 
 Open https://127.0.0.1:8451. The certificate is self-signed, so the browser asks once. `make stop` stops the service.
 
+With the image of the login service [rbe/orgme-login](https://github.com/rbe/orgme-login) on your machine, `make run` starts that service too and prints its sign-in link. Only a signed-in browser then sees the settings page. `make sign-in` prints a new link. "Sign out" on the page opens the page of the login service, and this page follows within one minute. `make stop` leaves the login service running, because other apps use it too.
+
 On the page:
 
 1. Choose the provider of the local AI, such as Ollama.

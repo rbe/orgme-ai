@@ -1,8 +1,9 @@
 import { AI_ERROR_STATUS, type AiErrorCode } from "@rbe/orgme-contract";
+import type { LoginErrorCode } from "../shared/login.ts";
 import type { SettingsErrorCode } from "../shared/settings.ts";
 import type { ToolsErrorCode } from "../shared/tools.ts";
 
-type ErrorCode = AiErrorCode | SettingsErrorCode | ToolsErrorCode;
+type ErrorCode = AiErrorCode | SettingsErrorCode | ToolsErrorCode | LoginErrorCode;
 
 /** An answer with a status of 400 or more. The message is a text for a person. */
 export class RequestError extends Error {

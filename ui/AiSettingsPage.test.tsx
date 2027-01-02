@@ -393,3 +393,51 @@ describe("the page around the settings", () => {
     expect(navGroup.items).toHaveLength(1);
   });
 });
+
+// id: ADR-2026-12-26-dst
+describe("alone with a login service", () => {
+  it("offers the sign-out, and a new sign-in when the old one ended", async () => {
+    document.head.innerHTML = '<meta name="login-service" content="https://localhost:8453">';
+    service({ "GET /ai/settings": [401, { error: "You are not signed in.", code: "signed-out" }] });
+    window.localStorage.setItem("orgme-ai.language", "en");
+    render(<AiSettingsPage apiBase="/ai" />);
+    const link = await screen.findByRole("link", { name: "Sign in in a new tab" });
+    expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual(["/login", "_blank"]);
+    const signOut = screen.getByRole("link", { name: "Sign out" });
+    expect(signOut.getAttribute("href")).toBe("https://localhost:8453");
+    expect(screen.getByText("You are not signed in.")).toBeTruthy();
+    document.head.innerHTML = "";
+  });
+
+  it("keeps the input and saves it after a new sign-in", async () => {
+    document.head.innerHTML = '<meta name="login-service" content="https://localhost:8453">';
+    window.localStorage.setItem("orgme-ai.language", "en");
+    service({ "GET /ai/settings": { ...EMPTY, local: LOCAL } });
+    render(<AiSettingsPage apiBase="/ai" />);
+    const local = await card("Local AI");
+    const model = local.getByLabelText<HTMLInputElement>("Model");
+    service({ "GET /ai/settings": [401, { error: "", code: "signed-out" }] });
+    await userEvent.clear(model);
+    await userEvent.type(model, "large{Enter}");
+    await screen.findByRole("link", { name: "Sign in in a new tab" });
+    expect(model.value).toBe("large");
+
+    const stored = { ...EMPTY, local: { ...LOCAL, model: "large" } };
+    service({ "GET /ai/settings": { ...EMPTY, local: LOCAL }, "PUT /ai/settings": stored });
+    await userEvent.click(local.getByRole("button", { name: "Save again" }));
+    await vi.waitFor(() => expect(saves()).toMatchObject([{ local: { model: "large" } }]));
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Sign in in a new tab" })).toBeNull(),
+    );
+    document.head.innerHTML = "";
+  });
+
+  it("shows neither of them inside OrgMe", async () => {
+    document.head.innerHTML = '<meta name="login-service" content="https://localhost:8453">';
+    service({ "GET /ai/settings": EMPTY });
+    render(<AiSettingsPage apiBase="/ai" language="en" />);
+    await screen.findByRole("heading", { name: "Local AI" });
+    expect(screen.queryByRole("link", { name: "Sign out" })).toBeNull();
+    document.head.innerHTML = "";
+  });
+});

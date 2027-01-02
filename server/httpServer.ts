@@ -6,6 +6,7 @@ import {
   AI_SERVICE,
   AI_STATUS_PATH,
   CONTRACT_VERSION,
+  LOGIN_SERVICE,
   OWNER_ACTION_HEADER,
   TOOLS_PATH,
   type AiApp,
@@ -14,7 +15,9 @@ import type { AiService, AppAnswer } from "./aiService.ts";
 import { answerBody, answerChunks } from "./chatAnswer.ts";
 import { parseChatRequest } from "./chatQuestion.ts";
 import { appOfRequest, type ClientTokens } from "./clients.ts";
+import type { LoginGate } from "./loginGate.ts";
 import type { ReadPageFile } from "./pageFiles.ts";
+import { LOGIN_ADDRESS_NAME } from "../shared/login.ts";
 import { errorBody, RequestError } from "./requestError.ts";
 import { isLoopbackHost } from "./thisMachine.ts";
 import type { ToolBox } from "./toolBox.ts";
@@ -37,6 +40,8 @@ export interface ServerParts {
   version: string;
   /** null when the service runs alone. */
   tokens: ClientTokens | null;
+  /** Lets only a signed-in browser pass. null when nobody signs in. */
+  login: LoginGate | null;
   page: ReadPageFile;
   log: (line: string) => void;
 }
@@ -227,6 +232,12 @@ const ROUTES: Record<string, Partial<Record<string, Route>>> = {
   },
 };
 
+/** Tells the page where the owner signs out. */
+function withLoginAddress(html: Buffer): string {
+  const meta = `<meta name="${LOGIN_ADDRESS_NAME}" content="${LOGIN_SERVICE.address}" />`;
+  return html.toString("utf8").replace("</head>", `${meta}</head>`);
+}
+
 function sendPage({ req, res, parts }: Exchange, pathname: string): void {
   const file = parts.page(pathname);
   if (!file) throw new RequestError(404, "This address does not exist.");
@@ -238,7 +249,9 @@ function sendPage({ req, res, parts }: Exchange, pathname: string): void {
     "content-security-policy":
       "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
   });
-  res.end(req.method === "HEAD" ? undefined : file.content);
+  const isHtml = file.type.startsWith("text/html");
+  const content = parts.login && isHtml ? withLoginAddress(file.content) : file.content;
+  res.end(req.method === "HEAD" ? undefined : content);
 }
 
 function methodsOf(pathname: string): Partial<Record<string, Route>> | undefined {
@@ -299,6 +312,7 @@ async function handle(
   let caller: Caller | "unknown" = "unknown";
   try {
     caller = identify(req, parts.tokens);
+    if (parts.login && !(await parts.login(req, res, pathname))) return;
     await dispatch({ req, res, parts, caller, signal: gone.signal }, pathname);
   } catch (error) {
     if (gone.signal.aborted) return;

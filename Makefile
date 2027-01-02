@@ -65,11 +65,21 @@ SETTINGS_DIR = $${XDG_CONFIG_HOME:-$$HOME/.config}/orgme-ai
 AGENT_MEMORY_DIR ?= $(HOME)/OrgMe/agent-memory
 # Podman takes a relative name as a volume and not as a folder.
 AGENT_MEMORY_PATH = $(abspath $(AGENT_MEMORY_DIR))
-RUN_PREPARE = mkdir -p "$(SETTINGS_DIR)" "$(AGENT_MEMORY_PATH)" && chmod 700 "$(SETTINGS_DIR)" "$(AGENT_MEMORY_PATH)"
+RUN_PREPARE = mkdir -p "$(SETTINGS_DIR)" "$(AGENT_MEMORY_PATH)" && chmod 700 "$(SETTINGS_DIR)" "$(AGENT_MEMORY_PATH)" || exit 1; $(LOGIN_PREPARE)
 # In a container on a Mac, the service needs this to find Ollama on the Mac
 # when Podman is older than 5.6 (server/thisMachine.ts).
 MAC_ENV = $(if $(filter Darwin,$(shell uname -s)),-e ORGME_PODMAN_MACHINE=1)
-RUN_ARGS = -v "$(SETTINGS_DIR):/settings:z" -v "$(AGENT_MEMORY_PATH):/memory:z" -e ORGME_AI_MEMORY_DIR=/memory $(MAC_ENV)
+RUN_ARGS = -v "$(SETTINGS_DIR):/settings:z" -v "$(AGENT_MEMORY_PATH):/memory:z" -e ORGME_AI_MEMORY_DIR=/memory $(MAC_ENV) $(LOGIN_ARGS)
+
+# With the image of the login service rbe/orgme-login, make run also starts that
+# service, prints its sign-in link, and mounts the client folder of this service
+# (docs/adr/ADR-2026-12-26-dst.md rule 7). Its name there is ai. LOGIN_PREPARE
+# sets the shell variable login_client, which LOGIN_ARGS reads in the same recipe.
+LOGIN_IMAGE ?= localhost/orgme-login:local
+LOGIN_STATE_DIR ?= $${XDG_STATE_HOME:-$$HOME/.local/state}/orgme-login
+LOGIN_SERVICE = LOGIN_IMAGE="$(LOGIN_IMAGE)" LOGIN_STATE_DIR="$(LOGIN_STATE_DIR)" sh scripts/login-service.sh ai
+LOGIN_PREPARE = login_client=$$($(LOGIN_SERVICE) "$(HOST_PORT)" 8451) || exit 1
+LOGIN_ARGS = $${login_client:+-e ORGME_LOGIN_CLIENT_DIR=/login-client -v "$$login_client:/login-client:ro,z"}
 
 # After a push to the default branch passed, the CI job release-tag tags the
 # version of this file, if it is higher than the newest v* tag.
@@ -80,7 +90,11 @@ include .claude/skills/r-node/node.mk
 
 # Project targets.
 
-.PHONY: dist
+.PHONY: dist sign-in
 
 dist: ## Build the server and the page into build/dist, without the image
 	@set -eu; $(DIST_CMD)
+
+sign-in: ## Print a new sign-in link of the login service
+	@client=$$($(LOGIN_SERVICE) 8451 8451) || exit 1; \
+	if [ -z "$$client" ]; then echo "sign-in: the image $(LOGIN_IMAGE) is missing. Without it, the settings page needs no sign-in." >&2; exit 1; fi

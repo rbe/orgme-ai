@@ -22,6 +22,12 @@ export class ApiProblem extends Error {
   }
 }
 
+/** The service alone hears this event when the sign-in ended. */
+export const SIGNED_OUT_EVENT = "orgme-ai-signed-out";
+
+/** An answer without an error shows that the browser is signed in. */
+export const ANSWERED_EVENT = "orgme-ai-answered";
+
 function problemOf(status: number, body: unknown): ApiProblem {
   const { error, code } = (body ?? {}) as { error?: unknown; code?: unknown };
   return new ApiProblem(
@@ -43,7 +49,12 @@ async function call<T>(url: string, method = "GET", body?: unknown): Promise<T> 
     throw new ApiProblem(0, "", "");
   }
   const answer: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw problemOf(response.status, answer);
+  if (!response.ok) {
+    const problem = problemOf(response.status, answer);
+    if (problem.code === "signed-out") window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    throw problem;
+  }
+  window.dispatchEvent(new Event(ANSWERED_EVENT));
   return answer as T;
 }
 
