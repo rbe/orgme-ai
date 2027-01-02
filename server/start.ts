@@ -3,6 +3,8 @@ import type https from "node:https";
 import { AiService } from "./aiService.ts";
 import { prepareClients } from "./clients.ts";
 import { startServer } from "./httpServer.ts";
+import { createLoginGate } from "./loginGate.ts";
+import { loginService } from "./loginService.ts";
 import { providerSender, requestSender } from "./outbound.ts";
 import type { ReadPageFile } from "./pageFiles.ts";
 import type { StartOptions } from "./startOptions.ts";
@@ -31,9 +33,10 @@ export async function start(
   const { settingsFolder, memoryFolder } = options;
   const tools = new ToolBox({ settingsFolder, memoryFolder, send: requestSender(facts), facts });
   const tokens = options.dataFolder ? prepareClients(options.dataFolder, cert) : null;
+  const login = options.login && createLoginGate(loginService(options.login), log);
   const server = await startServer(
     { host: options.host, port: options.port, cert, key },
-    { service, tools, version, tokens, page, log },
+    { service, tools, version, tokens, login, page, log },
   );
   const { port } = server.address() as AddressInfo;
   log(

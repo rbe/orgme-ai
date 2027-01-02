@@ -4,6 +4,20 @@
   gap: 16px;
   max-width: 48rem;
 }
+.orgme-ai-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.orgme-ai-signed-out {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
 .orgme-ai-languages {
   display: flex;
   gap: 4px;

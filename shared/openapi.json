@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "AI service",
-    "version": "2.0.0",
-    "description": "The AI service of OrgMe and its subsystems (docs/adr/ADR-2026-12-26-dst.md, docs/adr/ADR-2027-01-01-enk.md, and rule 18 of rbe/orgme-contract). In a pod it listens on 127.0.0.1:4175, and every request needs the bearer token of an app. Alone it has no token: it answers its settings page and the routes below /settings, and only for a browser of this machine."
+    "version": "2.1.0",
+    "description": "The AI service of OrgMe and its subsystems (docs/adr/ADR-2026-12-26-dst.md, docs/adr/ADR-2027-01-01-enk.md, and rule 18 of rbe/orgme-contract). In a pod it listens on 127.0.0.1:4175, and every request needs the bearer token of an app. Alone it has no token: it answers its settings page and the routes below /settings, and only for a browser of this machine. With a login service (rule 20 of rbe/orgme-contract), that browser must be signed in."
   },
   "servers": [
     {
@@ -83,7 +83,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -112,6 +112,16 @@
           },
           "500": {
             "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -157,7 +167,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -213,6 +223,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -254,7 +274,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -320,6 +340,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -361,7 +391,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -437,6 +467,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -457,7 +497,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -486,6 +526,16 @@
           },
           "500": {
             "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -532,7 +582,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -598,6 +648,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -639,7 +699,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -715,6 +775,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -735,7 +805,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -764,6 +834,16 @@
           },
           "500": {
             "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -829,7 +909,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -905,6 +985,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -926,7 +1016,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -955,6 +1045,16 @@
           },
           "500": {
             "description": "The service has an internal error. Its log names the kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1025,7 +1125,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1101,6 +1201,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1122,7 +1232,7 @@
             }
           },
           "401": {
-            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app.",
+            "description": "The token is missing or wrong. A service that runs alone answers this to a route of an app, and to a browser that is not signed in at the login service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1181,6 +1291,16 @@
           },
           "502": {
             "description": "The provider failed. The code names the kind of the failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A service that runs alone answers this when its login service does not answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1252,7 +1372,9 @@
               "settings-file",
               "name-wrong",
               "name-taken",
-              "too-many-tools"
+              "too-many-tools",
+              "signed-out",
+              "login-service-silent"
             ]
           },
           "providerStatus": {

@@ -133,6 +133,13 @@ const TEXTS = {
       "This is not the address of a server. It starts with http:// or https:// and has no user name, no password, and nothing after a ? or a #.",
     "tool_settings-file":
       "The AI service cannot read or write tools.json in its settings folder. Correct the file or delete it.",
+    signOut: "Sign out",
+    signInEnded: "Your sign-in ended. What is not saved yet stays in this window.",
+    signInAgain: "Sign in in a new tab",
+    afterSignIn: "After that, save or load here again.",
+    "code_signed-out": "You are not signed in.",
+    "code_login-service-silent":
+      "The login service does not answer. “make run” in the folder of the AI service starts it.",
     noAnswer: "The AI service does not answer. Check that its container runs.",
     errorStatus: "The AI service answered with status {status}.",
   },
@@ -269,6 +276,14 @@ const TEXTS = {
       "Das ist keine Adresse eines Servers. Sie beginnt mit http:// oder https:// und hat keinen Benutzernamen, kein Passwort und nichts nach einem ? oder #.",
     "tool_settings-file":
       "Der KI-Dienst kann tools.json in seinem Ordner nicht lesen oder schreiben. Korrigieren oder löschen Sie die Datei.",
+    signOut: "Abmelden",
+    signInEnded:
+      "Ihre Anmeldung ist beendet. Was noch nicht gespeichert ist, bleibt in diesem Fenster.",
+    signInAgain: "In einem neuen Tab anmelden",
+    afterSignIn: "Danach hier noch einmal speichern oder laden.",
+    "code_signed-out": "Sie sind nicht angemeldet.",
+    "code_login-service-silent":
+      "Der Anmeldedienst antwortet nicht. „make run“ im Ordner des KI-Dienstes startet ihn.",
     noAnswer: "Der KI-Dienst antwortet nicht. Prüfen Sie, ob sein Container läuft.",
     errorStatus: "Der KI-Dienst antwortet mit Status {status}.",
   },

@@ -5,10 +5,14 @@ import {
   AI_MEMORY_DIR_VARIABLE,
   AI_SERVICE,
   AI_SETTINGS_DIR_VARIABLE,
+  LOGIN_CLIENT_DIR_VARIABLE,
+  LOGIN_SERVICE,
+  LOGIN_URL_VARIABLE,
   SUBSYSTEM_DIR_VARIABLE,
   TLS_CERT_FILE,
   TLS_KEY_FILE,
 } from "@rbe/orgme-contract";
+import type { LoginClient } from "./loginService.ts";
 
 // How the service starts: alone, or in a pod for the apps
 // (docs/adr/ADR-2026-12-26-dst.md).
@@ -21,6 +25,8 @@ export interface StartOptions {
   memoryFolder: string | null;
   /** The folder of the pod that holds the client folders, or null when the service runs alone. */
   dataFolder: string | null;
+  /** The login service that signs the browser in, or null when nobody signs in. */
+  login: LoginClient | null;
   certPath: string;
   keyPath: string;
   help: boolean;
@@ -47,12 +53,27 @@ Environment:
   ${AI_MEMORY_DIR_VARIABLE}
     The folder of the memory notes, one Markdown file for each note. Without
     it there are no memory tools.
+  ${LOGIN_CLIENT_DIR_VARIABLE}
+    The folder with the access to the login service (rbe/orgme-login), when
+    this service runs alone. Without it, the settings page needs no sign-in.
+  ${LOGIN_URL_VARIABLE}
+    The address of the login service for this server.
+    Default: ${LOGIN_SERVICE.serverAddress}.
   ORGME_PODMAN_MACHINE
     1 in a container on a Mac whose Podman is older than 5.6.`;
 
 function settingsFolder(env: NodeJS.ProcessEnv): string {
   const configHome = env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
   return path.resolve(env[AI_SETTINGS_DIR_VARIABLE] || path.join(configHome, "orgme-ai"));
+}
+
+function readLogin(env: NodeJS.ProcessEnv): LoginClient | null {
+  const folder = env[LOGIN_CLIENT_DIR_VARIABLE];
+  if (!folder) return null;
+  const address = env[LOGIN_URL_VARIABLE] || LOGIN_SERVICE.serverAddress;
+  if (!URL.canParse(address) || new URL(address).protocol !== "https:")
+    throw new Error(`${LOGIN_URL_VARIABLE} is not an https address`);
+  return { folder: path.resolve(folder), address: address.replace(/\/+$/, "") };
 }
 
 function readPort(text: string): number {
@@ -80,6 +101,7 @@ export function startOptions(args: string[], env: NodeJS.ProcessEnv): StartOptio
     settingsFolder: settings,
     memoryFolder: memory ? path.resolve(memory) : null,
     dataFolder,
+    login: dataFolder ? null : readLogin(env),
     certPath: path.join(dataFolder ?? settings, TLS_CERT_FILE),
     keyPath: path.join(dataFolder ?? settings, TLS_KEY_FILE),
     help: values.help,

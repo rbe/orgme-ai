@@ -12,6 +12,7 @@ import {
   type Language,
   type Translate,
 } from "./language.ts";
+import { SignedOutNotice, SignOutLink } from "./Login.tsx";
 import { problemText } from "./problem.ts";
 import { draftOfView } from "./providerForm.ts";
 import { ProviderCard } from "./ProviderCard.tsx";
@@ -153,7 +154,13 @@ export function AiSettingsPage({ apiBase, language: ofShell }: AiSettingsPagePro
   };
   return (
     <div className="orgme-ai" lang={language}>
-      {!ofShell && <LanguageSwitch language={language} choose={choose} t={t} />}
+      {!ofShell && (
+        <div className="orgme-ai-top">
+          <SignOutLink t={t} />
+          <LanguageSwitch language={language} choose={choose} t={t} />
+        </div>
+      )}
+      {!ofShell && <SignedOutNotice t={t} />}
       <PageHead title={t("title")} sub={t("intro")} />
       {!loaded && <p role="status">{t("loading")}</p>}
       {loaded && "problem" in loaded && (
