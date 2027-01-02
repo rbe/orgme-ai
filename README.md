@@ -6,7 +6,7 @@ You set the AI once, here. OrgMe and each app, such as foodie, then ask it throu
 - **Cloud AI:** Anthropic, or a provider with the API of OpenAI. An app uses it only when its own switch is on. All switches are off at the start. A request to the cloud also needs a button or a command of yours.
 - When the AI of an app fails, the app gets an error. The service does not ask the other AI.
 
-OrgMe, foodie, and emailtodisk use this service. `make run` of each one starts it too.
+OrgMe, foodie, and argos use this service. `make run` of each one starts it too.
 
 ## Run
 

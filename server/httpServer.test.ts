@@ -287,20 +287,20 @@ describe("a chat answer", () => {
   it("names the status with which the provider refused the request, and not its text", async () => {
     const { asApp } = await serve({ local: LOCAL });
     provider.reply(json({ error: "secret detail" }, 400));
-    const answer = await asApp("emailtodisk", chat, { body: HELLO });
+    const answer = await asApp("argos", chat, { body: HELLO });
     expect(answer.status).toBe(502);
     expect(answer.json()).toMatchObject({ code: "provider-error", providerStatus: 400 });
     expect(answer.text).not.toContain("secret detail");
-    expect(log).toEqual(["emailtodisk /v1/chat/completions: 502 provider-error status 400"]);
+    expect(log).toEqual(["argos /v1/chat/completions: 502 provider-error status 400"]);
   });
 
   it("says how long the model wrote, only when the provider says it", async () => {
     const { asApp } = await serve({ local: LOCAL });
     provider.reply(lines({ done: true, eval_count: 4, eval_duration: 2_000_000_000 }));
-    const timed = (await asApp("emailtodisk", chat, { body: HELLO })).json();
+    const timed = (await asApp("argos", chat, { body: HELLO })).json();
     expect(timed).toMatchObject({ usage: { completion_tokens: 4, generation_seconds: 2 } });
     provider.reply(FROM_OLLAMA);
-    const untimed = (await asApp("emailtodisk", chat, { body: HELLO })).text;
+    const untimed = (await asApp("argos", chat, { body: HELLO })).text;
     expect(untimed).not.toContain("generation_seconds");
   });
 
@@ -345,16 +345,16 @@ describe("the memory of the local model", () => {
   it("is freed for the app that asks", async () => {
     const { asApp } = await serve({ local: LOCAL });
     provider.reply(json({ done: true }));
-    const answer = await asApp("emailtodisk", unload, { method: "POST" });
+    const answer = await asApp("argos", unload, { method: "POST" });
     expect([answer.status, answer.json()]).toEqual([200, { model: "small" }]);
     expect(provider.seen[0].body).toMatchObject({ model: "small", keep_alive: 0 });
   });
 
   it("is not asked for when the app uses the cloud AI or has none", async () => {
-    const onCloud = await serve({ local: LOCAL, cloud: CLOUD, cloudFor: ["emailtodisk"] });
-    expect((await onCloud.asApp("emailtodisk", unload, { method: "POST" })).status).toBe(409);
+    const onCloud = await serve({ local: LOCAL, cloud: CLOUD, cloudFor: ["argos"] });
+    expect((await onCloud.asApp("argos", unload, { method: "POST" })).status).toBe(409);
     const without = await serve();
-    expect((await without.asApp("emailtodisk", unload, { method: "POST" })).status).toBe(422);
+    expect((await without.asApp("argos", unload, { method: "POST" })).status).toBe(422);
     expect(provider.seen).toEqual([]);
   });
 });
