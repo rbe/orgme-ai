@@ -22,7 +22,7 @@ NODE_VERSION ?= 24
 HELP_LEAD ?= Podman is the only container engine, on a laptop and in CI. make run starts the service with its settings page on https://127.0.0.1:$(HOST_PORT).
 
 # The command variables of the contract. NODE_SETUP, NODE_DEPS, NODE_TYPECHECK,
-# and VITEST_COVERAGE come from r-node/node.mk.
+# VITEST_TEST, and VITEST_COVERAGE come from r-node/node.mk.
 SETUP_CMD = $(NODE_SETUP)
 # build writes the server and the page to build/dist. Then it runs image-ci of
 # container.mk, which builds the image from build/dist and runs SMOKE_CMD.
@@ -33,10 +33,7 @@ DIST_CMD = $(NODE_DEPS); \
 	$(NODE) npm run build:page; \
 	$(NODE) npm run build:server; \
 	cp package.json build/dist/
-TEST_CMD = set -eu; \
-	$(NODE_DEPS); \
-	mkdir -p build/test-results build/coverage; \
-	$(NODE) npm test -- --coverage --reporter=default --reporter=json --outputFile.json=build/test-results/results.json
+TEST_CMD = $(VITEST_TEST)
 FORMAT_CMD = set -eu; $(NODE_DEPS); $(NODE) npm exec -- prettier --check .
 FORMAT_FIX_CMD = set -eu; $(NODE_DEPS); $(NODE) npm exec -- prettier --write .
 LINT_CMD = set -eu; $(NODE_DEPS); $(NODE) npm exec -- eslint . && $(NODE_TYPECHECK) && $(NODE) npm run --silent contract-check
